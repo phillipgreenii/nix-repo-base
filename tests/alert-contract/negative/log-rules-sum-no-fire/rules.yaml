@@ -1,0 +1,5 @@
+groups:
+  - name: g
+    rules:
+      - alert: lr
+        expr: 'sum(count_over_time({service_name="x"} | json | level="error" [1h])) > 0'

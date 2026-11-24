@@ -1,0 +1,4 @@
+{
+  "prometheusRulesDir": "prom",
+  "inhibitionSources": []
+}

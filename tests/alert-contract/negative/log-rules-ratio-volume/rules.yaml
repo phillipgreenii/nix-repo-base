@@ -1,0 +1,5 @@
+groups:
+  - name: g
+    rules:
+      - alert: lr
+        expr: '(sum(count_over_time({service_name="x"} | json | e="1" [1h])) / sum(count_over_time({service_name="x"} | json [1h]))) > 0.5 and on() (sum(count_over_time({service_name="x"} | json [1h])) >= 4)'

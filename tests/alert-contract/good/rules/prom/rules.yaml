@@ -1,0 +1,38 @@
+groups:
+  - name: good
+    interval: 1m
+    rules:
+      - alert: good-cpu-high
+        expr: avg(node_load15) > 4
+        for: 10m
+        labels:
+          rule_uid: good-cpu-high
+          severity: warning
+        annotations:
+          title: "Good CPU high"
+          summary: "Good CPU high summary"
+          description: "Good CPU high: first check is the dashboard."
+          runbook_id: good/cpu-high
+      - alert: good-silent
+        expr: sum(absent_over_time(up{job="good"}[5m])) > 0
+        for: 5m
+        labels:
+          rule_uid: good-silent
+          severity: error
+        annotations:
+          title: "Good silent"
+          summary: "Good silent summary"
+          description: "Good silent: first check is the dashboard."
+          runbook_id: good/silent
+      - alert: good-new
+        expr: rate(good_errors_total[5m]) > 1
+        for: 5m
+        labels:
+          rule_uid: good-new
+          severity: warning
+          inhibited_by: good-cpu-high
+        annotations:
+          title: "Good new"
+          summary: "Good new summary"
+          description: "Good new: first check is the dashboard."
+          runbook_id: good/new

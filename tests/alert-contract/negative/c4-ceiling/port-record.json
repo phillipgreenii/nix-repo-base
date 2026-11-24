@@ -1,0 +1,6 @@
+{
+  "ported": [],
+  "new-rules": ["neg-a"],
+  "retired": [],
+  "undocumented": { "ceiling": 0, "entries": ["neg-a"] }
+}

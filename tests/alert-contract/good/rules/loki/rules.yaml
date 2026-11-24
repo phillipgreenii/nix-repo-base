@@ -1,0 +1,15 @@
+groups:
+  - name: good-log
+    interval: 1m
+    rules:
+      - alert: good-log-errors
+        expr: sum(count_over_time({service_name="good-svc"} | json | level="error" [1h])) > 0
+        for: 5m
+        labels:
+          rule_uid: good-log-errors
+          severity: warning
+        annotations:
+          title: "Good log errors"
+          summary: "Good log errors summary"
+          description: "Good log errors: first check is the dashboard."
+          runbook_id: good/log-errors

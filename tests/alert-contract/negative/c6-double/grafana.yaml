@@ -1,0 +1,5 @@
+apiVersion: 1
+groups:
+  - name: g
+    rules:
+      - uid: neg-a

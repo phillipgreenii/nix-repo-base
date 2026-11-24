@@ -60,6 +60,8 @@
         (import ./flake-modules/pre-commit.nix inputs)
         ./flake-modules/devshell.nix
         ./flake-modules/checks.nix
+        ./flake-modules/alert-contract.nix
+        ./tests/alert-contract/module.nix
         (import ./flake-modules/overlays/gomod2nix.nix inputs)
       ];
 
@@ -373,6 +375,9 @@
           ];
 
           packages = {
+            # Alert contract checks C1-C8, X1-X5 and the shared log-rule harness.
+            alert-contract-check = import ./modules/alert-contract-check { inherit pkgs; };
+
             # Packaged shared bash lib. Consumed by determine-ul-lib-dir and
             # referenced via flake input by external consumers of update-locks tooling.
             update-locks-lib = pkgs.runCommand "update-locks-lib" { } ''
@@ -3360,7 +3365,11 @@
           # Light the foundational bash-builder contract suite (18 bats + module-shape
           # assertion across mkBashLibrary/mkBashScript/mkBashModule). Was dead code —
           # never imported by any .nix (bead pg2-fqar3 / prior deep-dive T1).
-          // (import ./lib/bash-builders-tests { inherit bashBuilders pkgs; }).checks;
+          // (import ./lib/bash-builders-tests { inherit bashBuilders pkgs; }).checks
+          // (import ./tests/alert-contract/checks.nix {
+            inherit pkgs lib self;
+            tool = self.packages.${system}.alert-contract-check;
+          });
         };
 
       flake = {
@@ -3369,6 +3378,7 @@
           pre-commit = import ./flake-modules/pre-commit.nix inputs;
           devshell = ./flake-modules/devshell.nix;
           checks = ./flake-modules/checks.nix;
+          alert-contract = ./flake-modules/alert-contract.nix;
           gomod2nix-overlay = import ./flake-modules/overlays/gomod2nix.nix inputs;
           unstable-overlay = ./flake-modules/overlays/unstable.nix;
           llm-agents-overlay = ./flake-modules/overlays/llm-agents.nix;
@@ -3405,7 +3415,12 @@
         # module, which registers phillipgreenii.observability.logSources.pn so pn's
         # JSONL event stream is collected into Loki (pull/filelog). Inert until a
         # machine flake imports it; see darwin/default.nix and darwin/modules/pn.
-        darwinModules.default = ./darwin;
+        darwinModules = {
+          default = ./darwin;
+          # Alert contract option modules, exported as PATHS so the module system dedupes them.
+          alert-contract-options = ./darwin/alert-contract/options.nix;
+          alert-contract-option-stubs = ./darwin/alert-contract/stubs.nix;
+        };
 
         # Single default overlay for this flake's own packages. Surfaces the pn
         # workspace tool as pkgs.pn so consumers (and homeModules.pn) consume it

@@ -1,0 +1,13 @@
+{
+  "ported": [
+    "good-cpu-high",
+    "good-silent",
+    "good-log-errors",
+    { "template": "good-tpl" }
+  ],
+  "new-rules": ["good-new"],
+  "retired": [
+    { "uid": "good-retired", "reason": "superseded by good-cpu-high" }
+  ],
+  "undocumented": { "ceiling": 1, "entries": ["legacy-rule"] }
+}

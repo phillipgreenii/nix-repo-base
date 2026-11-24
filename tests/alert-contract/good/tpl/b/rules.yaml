@@ -1,0 +1,15 @@
+groups:
+  - name: tpl
+    interval: 1m
+    rules:
+      - alert: good-tpl-b1
+        expr: up{instance="b"} == 0
+        for: 5m
+        labels:
+          rule_uid: good-tpl-b1
+          severity: warning
+        annotations:
+          title: "Good template b"
+          summary: "Good template b summary"
+          description: "Good template b: first check is the host."
+          runbook_id: good/tpl

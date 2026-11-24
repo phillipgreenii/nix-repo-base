@@ -1,0 +1,31 @@
+rule_files:
+  - ../rules.yaml
+evaluation_interval: 1m
+tests:
+  - name: down fires
+    interval: 1m
+    input_series:
+      - series: up{instance="b"}
+        values: "0x20"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: good-tpl-b1
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rule_uid: good-tpl-b1
+              instance: b
+            exp_annotations:
+              title: "Good template b"
+              summary: "Good template b summary"
+              description: "Good template b: first check is the host."
+              runbook_id: good/tpl
+  - name: up is quiet
+    interval: 1m
+    input_series:
+      - series: up{instance="b"}
+        values: "1x20"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: good-tpl-b1
+        exp_alerts: []

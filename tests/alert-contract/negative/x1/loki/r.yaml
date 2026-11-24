@@ -1,0 +1,9 @@
+groups:
+  - name: g
+    rules:
+      - alert: dup-a
+        expr: up == 0
+        labels:
+          rule_uid: dup-a
+        annotations:
+          runbook_id: neg/rb

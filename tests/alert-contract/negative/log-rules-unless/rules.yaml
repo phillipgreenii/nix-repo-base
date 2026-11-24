@@ -1,0 +1,5 @@
+groups:
+  - name: g
+    rules:
+      - alert: lr
+        expr: 'sum(count_over_time({service_name="x"} | json | event="down" [1h])) > 0 unless on() sum(count_over_time({service_name="x"} | json | event="maint" [1h])) > 0'

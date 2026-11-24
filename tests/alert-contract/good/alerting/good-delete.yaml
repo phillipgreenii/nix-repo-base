@@ -1,0 +1,10 @@
+apiVersion: 1
+deleteRules:
+  - orgId: 1
+    uid: good-cpu-high
+  - orgId: 1
+    uid: good-silent
+  - orgId: 1
+    uid: good-log-errors
+  - orgId: 1
+    uid: good-retired

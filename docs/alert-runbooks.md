@@ -417,9 +417,39 @@ An app's port is complete only when every item holds:
 7. A runbook exists for every rule (the undocumented list shrinks).
 8. App docs are updated.
 9. Repo checks C1 to C8 are green, and the cross-package readers named for the app are still green.
+   The readers are the router-handler alert contract tests (`alert_contract_test.go` of the
+   ccpool and command handlers, reading the router's rule file), the desk `alertrules` tests and
+   alert catalog test (parsing `data[].model.expr`), and the signals-registration flake checks
+   (`registeredRuleUIDs`) in the agent-support repo. Each Phase 2 bead names the readers that
+   depend on its app.
 10. A post-apply verification reads Prometheus `/api/v1/rules` AND the Loki ruler's
     `/prometheus/api/v1/rules`: every ported rule is loaded with its `rule_uid` and a
     `runbook_url`, and no ported uid remains in Grafana's rule list.
+
+### Where the record lives and how the checks read it
+
+- `alerting/port-record.json` at the repo root holds the `ported`, `new-rules`, `retired` and
+  `undocumented` lists in the format above and is passed to the checks as `portRecord`.
+- The registered Grafana files split into `grafanaRuleFiles` (files with groups) and
+  `grafanaDeleteFiles` (files with `deleteRules`); a file is in exactly one. C6 reads delete
+  entries from the delete files only, C7 reads the baseline only.
+- The baseline lives in `alerting/grafana-baseline/<app>/` as `rules/` (the original rule files)
+  and `rule-tests/` (the original `*.test.yaml` files and the `loki/` fixture directory).
+- A registered runbook directory is the directory that holds `<name>.md`, so `runbook_id`
+  `<app>/<name>` resolves to `<dir>/<name>.md`.
+- Native rule tests sit at `<rule file dir>/tests/*.test.yaml`, Loki fixtures at
+  `<rule file dir>/tests/loki/<uid>.positive.jsonl` and `.negative.jsonl` (ratio rules use
+  `negative-ratio` and `negative-volume`, `unless` rules add `suppress`).
+- C7 maps a baseline expectation onto the native one by adding `rule_uid` to `exp_labels` and the
+  rule title to `exp_annotations`, and by dropping `grafana_folder`, `datasource_uid`, `ref_id` and
+  every `__*__` label; `inhibited_by` is ignored on the native side because only native rules carry
+  it. Native annotations may add to the mapped ones.
+- Each check is run as `alert-contract-check <id> --config <file>` (package
+  `alert-contract-check`) through the flake module `flakeModules.alert-contract`, whose options
+  are `phillipgreenii.alertContract.*`. A template entry's optional `engine = "loki"` marks its
+  rule files as Loki rule files. The options module `darwinModules.alert-contract-options` and
+  the stub export `darwinModules.alert-contract-option-stubs` are described under the rule
+  contract.
 
 ## Phases
 

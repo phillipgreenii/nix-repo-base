@@ -1,0 +1,4 @@
+{
+  "prometheusRuleFiles": ["rules.yaml"],
+  "portRecord": "port-record.json"
+}

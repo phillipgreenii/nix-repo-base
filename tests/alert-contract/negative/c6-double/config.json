@@ -1,0 +1,6 @@
+{
+  "prometheusRuleFiles": ["rules.yaml"],
+  "grafanaDeleteFiles": ["delete.yaml"],
+  "portRecord": "port-record.json",
+  "grafanaRuleFiles": ["grafana.yaml"]
+}

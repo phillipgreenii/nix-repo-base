@@ -1,0 +1,5 @@
+groups:
+  - name: g
+    rules:
+      - alert: lr
+        expr: 'rate({service_name="x"}[1h])'

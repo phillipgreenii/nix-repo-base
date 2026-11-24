@@ -1,0 +1,103 @@
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: good
+    folder: Work
+    interval: 1m
+    rules:
+      - uid: good-cpu-high
+        title: Good CPU high
+        condition: C
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            model:
+              expr: "avg(node_load15)"
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: reduce
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [4]
+      - uid: good-silent
+        title: Good silent
+        condition: C
+        for: 5m
+        noDataState: Alerting
+        execErrState: Error
+        labels:
+          severity: error
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            model:
+              expr: 'sum(absent_over_time(up{job="good"}[5m]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: reduce
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+      - uid: good-log-errors
+        title: Good log errors
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        data:
+          - refId: A
+            datasourceUid: loki
+            model:
+              expr: 'sum(count_over_time({service_name="good-svc"} | json | level="error" [1h]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: reduce
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+      - uid: good-retired
+        title: Good retired
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: info
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            model:
+              expr: "vector(0)"
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: reduce
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]

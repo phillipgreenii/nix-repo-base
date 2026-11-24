@@ -1,0 +1,5 @@
+groups:
+  - name: g
+    rules:
+      - alert: lr
+        expr: 'min_over_time({service_name="x"} | json | unwrap auth_ok [1h]) < 1'

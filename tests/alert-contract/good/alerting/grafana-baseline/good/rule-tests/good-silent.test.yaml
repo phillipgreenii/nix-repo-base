@@ -1,0 +1,13 @@
+rule_files:
+  - rules.yml
+evaluation_interval: 1m
+tests:
+  - name: no data fires the silent rule
+    interval: 1m
+    input_series: []
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: good-silent
+        exp_alerts:
+          - exp_labels:
+              severity: error

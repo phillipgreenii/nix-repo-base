@@ -1,0 +1,6 @@
+{
+  "prometheusRuleFiles": ["rules.yaml"],
+  "runbookDirs": {
+    "neg": "rb"
+  }
+}

@@ -1,0 +1,15 @@
+groups:
+  - name: g
+    interval: 1m
+    rules:
+      - alert: Neg-A
+        expr: up == 0
+        for: 5m
+        labels:
+          rule_uid: Neg-A
+          severity: warning
+        annotations:
+          title: T
+          summary: S
+          description: D
+          runbook_id: neg/rb

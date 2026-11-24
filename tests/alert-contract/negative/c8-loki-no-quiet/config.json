@@ -1,0 +1,7 @@
+{
+  "lokiRuleFiles": ["rules.yaml"],
+  "runbookDirs": {
+    "neg": "rb"
+  },
+  "logSourceNames": ["x"]
+}

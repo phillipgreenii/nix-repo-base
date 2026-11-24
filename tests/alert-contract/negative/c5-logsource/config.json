@@ -1,0 +1,4 @@
+{
+  "lokiRuleFiles": ["rules.yaml"],
+  "logSourceNames": ["other"]
+}

@@ -1,0 +1,33 @@
+rule_files:
+  - rules.yml
+evaluation_interval: 1m
+tests:
+  - name: high load fires after the for
+    interval: 1m
+    input_series:
+      - series: node_load15{instance="a"}
+        values: "5x20"
+    promql_expr_test:
+      - expr: max(wrapped:good_cpu_high)
+        eval_time: 15m
+        exp_samples:
+          - labels: "{}"
+            value: 5
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: good-cpu-high
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: good-cpu-high
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+  - name: low load is quiet
+    interval: 1m
+    input_series:
+      - series: node_load15{instance="a"}
+        values: "1x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: good-cpu-high
+        exp_alerts: []

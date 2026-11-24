@@ -1,0 +1,7 @@
+{
+  "prometheusRuleFiles": ["rules.yaml"],
+  "runbookDirs": {
+    "neg": "rb"
+  },
+  "portRecord": "port-record.json"
+}

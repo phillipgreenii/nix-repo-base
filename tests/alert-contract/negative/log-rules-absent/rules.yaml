@@ -1,0 +1,5 @@
+groups:
+  - name: g
+    rules:
+      - alert: lr
+        expr: 'absent_over_time({service_name="x"} | json | event="beat" [1h])'

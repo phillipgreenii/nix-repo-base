@@ -1,0 +1,10 @@
+groups:
+  - name: g
+    rules:
+      - alert: a
+        expr: up == 0
+        labels:
+          rule_uid: a
+          inhibited_by: nope
+        annotations:
+          runbook_id: neg/rb

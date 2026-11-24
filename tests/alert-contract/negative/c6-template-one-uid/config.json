@@ -1,0 +1,9 @@
+{
+  "portRecord": "port-record.json",
+  "templates": {
+    "t": {
+      "ruleFiles": ["rules.yaml"],
+      "deleteFiles": ["delete.yaml"]
+    }
+  }
+}
