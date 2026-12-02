@@ -2225,6 +2225,22 @@
               gomod2nixToml = ./modules/pg-go-mutate/pg-go-mutate-tui/gomod2nix.toml;
             };
 
+            # pg-go-vet: whole-module checker (first rule `scrapepath`: nothing a
+            # metrics scrape runs may block). Its own go.mod and gomod2nix.toml
+            # pin golang.org/x/tools. `pg-go-vet` builds the command; the tests
+            # below load the testdata/ fixture modules offline.
+            pg-go-vet = goBuilders.mkGoApp {
+              pname = "pg-go-vet";
+              src = ./modules/pg-go-vet;
+              gomod2nixToml = ./modules/pg-go-vet/gomod2nix.toml;
+              subPackages = [ "cmd/pg-go-vet" ];
+            };
+            pg-go-vet-go-tests = goBuilders.mkGoTest {
+              pname = "pg-go-vet";
+              src = ./modules/pg-go-vet;
+              gomod2nixToml = ./modules/pg-go-vet/gomod2nix.toml;
+            };
+
             # golangci-lint over each Go module, run OFFLINE via gomod2nix's
             # vendored dep env so it passes in the no-network `nix flake check`
             # sandbox (bead pg2-6wly). Replaces the old network-dependent

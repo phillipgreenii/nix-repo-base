@@ -1,0 +1,32 @@
+schema = 3
+cachePackages = [
+  'golang.org/x/mod/semver',
+  'golang.org/x/sync/errgroup',
+  'golang.org/x/tools/go/ast/astutil',
+  'golang.org/x/tools/go/ast/edge',
+  'golang.org/x/tools/go/ast/inspector',
+  'golang.org/x/tools/go/buildutil',
+  'golang.org/x/tools/go/callgraph',
+  'golang.org/x/tools/go/callgraph/cha',
+  'golang.org/x/tools/go/callgraph/vta',
+  'golang.org/x/tools/go/gcexportdata',
+  'golang.org/x/tools/go/loader',
+  'golang.org/x/tools/go/packages',
+  'golang.org/x/tools/go/ssa',
+  'golang.org/x/tools/go/ssa/ssautil',
+  'golang.org/x/tools/go/types/objectpath',
+  'golang.org/x/tools/go/types/typeutil'
+]
+
+[mod]
+  [mod.'golang.org/x/mod']
+    version = 'v0.42.0'
+    hash = 'sha256-jgjKlIzteE99u8/TbuZTk4cLAwDOVZePXaRwqEpYvPk='
+
+  [mod.'golang.org/x/sync']
+    version = 'v0.24.0'
+    hash = 'sha256-gViyLpsZFBKTEUtK6Li3m6plz5J/VCAcpTLymQVRpj4='
+
+  [mod.'golang.org/x/tools']
+    version = 'v0.52.0'
+    hash = 'sha256-keFn6eH6Oa54T4r9msvMw1q4wqJ2yRadGTb/TbPvmXI='
