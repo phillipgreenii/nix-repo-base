@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 
@@ -238,5 +239,68 @@ func TestStoreOptimise_ExitCodes(t *testing.T) {
 	denied := fmt.Errorf("nix-store --gc: %w", &exec.CommandError{Name: "sudo", Result: exec.Result{ExitCode: 1}})
 	if got := ExitCode(denied); got != 1 {
 		t.Errorf("denied sudo exit = %d, want 1", got)
+	}
+}
+
+// withStdin points os.Stdin at path for the test.
+func withStdin(t *testing.T, path string) {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	orig := os.Stdin
+	os.Stdin = f
+	t.Cleanup(func() { os.Stdin = orig; _ = f.Close() })
+}
+
+// /dev/null is a character device but not a terminal: the old ModeCharDevice
+// predicate reported it interactive.
+func TestIsInteractive_DevNullIsNot(t *testing.T) {
+	withStdin(t, os.DevNull)
+	if isInteractive() {
+		t.Fatal("isInteractive() = true for /dev/null stdin")
+	}
+}
+
+func TestIsInteractive_FollowsTerminalCheck(t *testing.T) {
+	orig := stdinIsTerminal
+	t.Cleanup(func() { stdinIsTerminal = orig })
+	for _, want := range []bool{true, false} {
+		stdinIsTerminal = func() bool { return want }
+		if got := isInteractive(); got != want {
+			t.Errorf("isInteractive() = %v with terminal=%v", got, want)
+		}
+	}
+}
+
+// Caller: `store deepclean` refuses a bare run when stdin is /dev/null.
+func TestStoreDeepClean_DevNullStdinRefused(t *testing.T) {
+	withStdin(t, os.DevNull)
+	root := newRootCmd("1.0.0")
+	root.SetArgs([]string{"store", "deepclean"})
+	root.SilenceErrors = true
+	root.SilenceUsage = true
+	var buf bytes.Buffer
+	root.SetOut(&buf)
+	root.SetErr(&buf)
+	err := root.Execute()
+	if err == nil || !strings.Contains(err.Error(), "--yes") {
+		t.Fatalf("expected refusal mentioning --yes, got %v", err)
+	}
+}
+
+// Caller: `workspace init` hook detection prompts only on a real terminal.
+func TestInitHookConfirmer(t *testing.T) {
+	withStdin(t, os.DevNull)
+	if initHookConfirmer(strings.NewReader("y\n")) != nil {
+		t.Error("/dev/null stdin must take the advisory (no prompt) path")
+	}
+	orig := stdinIsTerminal
+	stdinIsTerminal = func() bool { return true }
+	t.Cleanup(func() { stdinIsTerminal = orig })
+	c := initHookConfirmer(strings.NewReader("y\n"))
+	if c == nil || !c("repo") {
+		t.Error("terminal stdin must prompt and accept y")
 	}
 }

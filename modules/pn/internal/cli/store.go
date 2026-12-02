@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -13,16 +12,10 @@ import (
 	"github.com/phillipgreenii/nix-repo-base/modules/pn/internal/store"
 )
 
-// isInteractive reports whether stdin is a terminal. It is a package var so
-// tests can override it. Uses a char-device check (stdlib only — no extra
-// dependency to regenerate gomod2nix for).
-var isInteractive = func() bool {
-	fi, err := os.Stdin.Stat()
-	if err != nil {
-		return false
-	}
-	return fi.Mode()&os.ModeCharDevice != 0
-}
+// isInteractive reports whether stdin is a real terminal (a tty ioctl, see
+// stdinIsTerminal). It is a package var so tests can override it. A character
+// device such as /dev/null, an agent's usual stdin, is NOT interactive.
+var isInteractive = func() bool { return stdinIsTerminal() }
 
 // confirmDeepClean decides whether the destructive `store deepclean` may
 // proceed (bead pg2-w0y8u). A dry run or an explicit --yes proceeds without

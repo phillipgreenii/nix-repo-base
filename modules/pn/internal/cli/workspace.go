@@ -219,9 +219,8 @@ Pass --no-detect-hooks to skip the probe.`,
 					return nil
 				}
 				hopts := workspace.InitHooksOptions{Yes: yes}
-				if !yes && isInteractive() {
-					in := cmd.InOrStdin()
-					hopts.Confirm = func(string) bool { return readYes(in) }
+				if !yes {
+					hopts.Confirm = initHookConfirmer(cmd.InOrStdin())
 				}
 				_, err := w.DetectInstallHooks(ctx, out, hopts)
 				return err
@@ -231,6 +230,15 @@ Pass --no-detect-hooks to skip the probe.`,
 	cmd.Flags().BoolVar(&yes, "yes", false, "Accept every detected install-pre-commit-hooks hook without prompting (required for non-interactive use)")
 	cmd.Flags().BoolVar(&noDetectHooks, "no-detect-hooks", false, "Skip detecting repos that expose install-pre-commit-hooks")
 	return cmd
+}
+
+// initHookConfirmer returns the per-repo y/N prompt for `workspace init` hook
+// detection, or nil (advisory only) when stdin is not a real terminal.
+func initHookConfirmer(in io.Reader) func(string) bool {
+	if !isInteractive() {
+		return nil
+	}
+	return func(string) bool { return readYes(in) }
 }
 
 // waitFlag is the value of --wait on build and apply: a duration, or no value to
