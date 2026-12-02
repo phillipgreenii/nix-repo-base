@@ -37,6 +37,9 @@ type Workspace struct {
 	// asUserSeams overrides the filesystem facts apply's build-as-user flow
 	// consults (apply_asuser.go). nil in production; set only in tests.
 	asUserSeams *asUserSeams
+	// diskGuard is the disk-headroom guard (diskguard.go); nil (off) in tests,
+	// set in production by EnableDiskGuard.
+	diskGuard *DiskGuardConfig
 }
 
 // Open loads the workspace rooted at dir. Reads pn-workspace.toml (required)

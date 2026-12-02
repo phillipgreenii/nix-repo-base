@@ -40,7 +40,8 @@ import (
 // actually rebuild create a log, so no-op applies never evict real ones.
 //
 // File layout (plain text; `key: value` lines are machine-readable). Format
-// version 2 (a `log_format: 2` header line; logs written before it have no such
+// version 3 (a `log_format: 3` header line; v3 added the `disk:` line and v2 the
+// keys marked v2; logs written before it have no such
 // line and are version 1: every key they have below keeps its meaning, the newer
 // keys are simply absent, and a reader MUST treat a missing key as unknown):
 //
@@ -48,7 +49,7 @@ import (
 //	started_at: <RFC3339 UTC>
 //	terminal: <repo key>
 //	command: <argv>
-//	log_format: 2                       (v2)
+//	log_format: 3
 //	trace_id: <32 hex | none>           (v2; the pn.repo span's trace)
 //	rebuild_reason: <forced|dirty|head_changed|no_record|unchanged|unknown>  (v2)
 //	max_jobs: <value of /etc/nix/nix.conf max-jobs | unknown>  (v2)
@@ -72,6 +73,12 @@ import (
 //	post_steps_seconds: <s>             (v2; apply only: nvd diff, fsmonitor restart,
 //	                                     markApplied)
 //	plan: builds=<n> fetches=<m> [download_mib=<x>]   (v2; once the build ran)
+//	disk: free_before_bytes=<n> free_min_bytes=<n> free_after_bytes=<n> required_bytes=<n>
+//	      allowance_source=<default|calibrated|capped> verdict=<ok|warned|overridden|unknown|skipped_unchanged>
+//	                                    (v3; the disk guard's measurements, one line.
+//	                                     Guard mode off writes `disk: verdict=off`; the
+//	                                     guard being disabled writes no line. The
+//	                                     allowance is calibrated from these lines.)
 //
 // The phase lines and `plan:` exist only in the trailer, never in the output
 // section (whose contract is verbatim terminal output), and a phase never entered
@@ -94,7 +101,7 @@ const (
 	buildLogLatest = "latest-build"
 
 	// applyLogFormat is the `log_format:` value this code writes.
-	applyLogFormat = 2
+	applyLogFormat = 3
 
 	applyLogHeader  = "--== pn apply log ==--"
 	buildLogHeader  = "--== pn build log ==--"
@@ -167,6 +174,8 @@ type applyLog struct {
 	elapsed  map[string]time.Duration
 	// plan is the build plan the run printed, once the build step ran.
 	plan *planStats
+	// disk is the run's disk-guard record (nil: no disk: trailer line).
+	disk *diskRun
 }
 
 // runLogOpts are the inputs of openRunLog.
@@ -415,6 +424,17 @@ func (l *applyLog) closePhaseLocked() {
 	l.curStart = now
 }
 
+// recordDisk attaches the run's disk-guard record for the trailer's `disk:` line.
+// Nil-safe.
+func (l *applyLog) recordDisk(d *diskRun) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.disk = d
+}
+
 // recordPlan keeps the build plan for the trailer's `plan:` line. Nil-safe.
 func (l *applyLog) recordPlan(st planStats) {
 	if l == nil {
@@ -464,6 +484,9 @@ func (l *applyLog) finish(runErr error) {
 			fmt.Fprintf(&b, " download_mib=%.1f", l.plan.DownloadMiB)
 		}
 		b.WriteString("\n")
+	}
+	if l.disk != nil {
+		b.WriteString(l.disk.trailerLine() + "\n")
 	}
 	_, _ = l.f.WriteString(b.String())
 	_ = l.f.Close()

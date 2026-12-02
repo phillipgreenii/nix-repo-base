@@ -43,6 +43,7 @@ const (
 // part of the parity contract.
 const (
 	stepReportApplyDecision = "report_apply_decision" // build: the read-only `apply would:` line
+	stepDiskHeadroom        = "disk_headroom"         // both: the free-space guard (diskguard.go)
 	stepSkipGate            = "skip_gate"             // apply: needsRebuild, may end the apply
 	stepApplyLog            = "apply_log"
 	stepSudoAuth            = "sudo_auth" // apply: the up-front sudo session, before capture_heads
@@ -135,6 +136,9 @@ type rebuildOptions struct {
 	// Wait is how long to wait for a contended single-flight lock (rebuildlock.go):
 	// 0 fails fast, WaitForever waits indefinitely.
 	Wait time.Duration
+	// AllowLowDisk lets the disk guard consult Workspace.SetDiskConfirm instead
+	// of refusing outright (the CLI only sets it at a terminal).
+	AllowLowDisk bool
 }
 
 // rebuildPlan is everything the shared prelude resolves, handed to the verb's run.
@@ -167,6 +171,9 @@ type rebuildPlan struct {
 	// sudo is apply's authenticated sudo session (nil before it is acquired);
 	// applyAsUser stops it right after the activate step.
 	sudo *sudoSession
+	// disk is the run's disk-guard measurements (nil when the guard is disabled
+	// or refused).
+	disk *diskRun
 }
 
 // fullArgs is the command's arguments after the program name, with the override
@@ -215,6 +222,7 @@ func (ws *Workspace) runPlanned(ctx context.Context, out io.Writer, verb string,
 // build-as-user flow runs the build in its private per-run directory) and an
 // option to skip RecordPlan.
 func (ws *Workspace) runPlannedIn(ctx context.Context, out io.Writer, verb string, p *rebuildPlan, dir string, recordPlan bool) error {
+	defer p.disk.startSampler()()
 	tap := newPlanTap(out, ws.config.WarnBuildsThreshold())
 	// ownGroup: a user-run command (build, and apply's build-as-user build; never the
 	// two root steps of the build-as-user flow) runs as its own
@@ -316,6 +324,13 @@ func (ws *Workspace) rebuild(ctx context.Context, out io.Writer, v rebuildVerb, 
 		cmdArgs:           cmdArgs,
 		begin:             begin,
 	}
+
+	// The disk guard's measurements go on the pn.repo span once the verb is done.
+	defer func() {
+		if plan.disk != nil && plan.disk.measured {
+			telemetry.RecordDiskHeadroom(ctx, plan.disk.telemetry())
+		}
+	}()
 
 	// A verb may adjust the plan (apply: select the platform and run its
 	// preflight). Everything after this point (dry run, tool resolution)

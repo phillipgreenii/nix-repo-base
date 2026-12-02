@@ -125,6 +125,10 @@ func buildScrubbedEnv(t *testing.T, wsRoot string) []string {
 		// systemd decision. Emptied here so a developer shell cannot leak a value;
 		// a scenario that needs one appends it (runScenarioEnv).
 		"PN_SMOKE_SYSTEMD": "",
+		// Read only by a smokeseams pn: the free bytes the disk guard sees, so the
+		// scenarios that build or apply never depend on the host's disk. 1 TiB by
+		// default; a scenario may append a smaller value.
+		"PN_SMOKE_FREE_BYTES": "1099511627776",
 	}
 
 	gitDirEnvKeys := make(map[string]bool, len(gitDirEnvVars))

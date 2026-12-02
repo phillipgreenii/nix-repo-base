@@ -129,6 +129,7 @@ func openWorkspaceRoot(rootFlag string) (*workspace.Workspace, error) {
 		return nil, err
 	}
 	w.EnableToolResolution()
+	w.EnableDiskGuard(loadDiskGuardConfig())
 	return w, nil
 }
 
@@ -280,6 +281,7 @@ func noWaitArgs(cmd *cobra.Command, args []string) error {
 
 func workspaceBuildCmd(terminal *string) *cobra.Command {
 	var wait time.Duration
+	var allowLowDisk bool
 	cmd := &cobra.Command{
 		Use:   "build",
 		Short: "Build all workspace repos",
@@ -290,25 +292,31 @@ so two builds in one directory cannot overlap (builds in different workforest
 sets do not conflict), and it fails while any pn workspace apply for the same
 terminal and host runs, from any root. A refused run exits 75 and names the
 holder. Pass --wait=<duration> (the value needs '=', e.g. --wait=5m) to wait up
-to that long; a bare --wait waits indefinitely. flake-check is not covered.`,
+to that long; a bare --wait waits indefinitely. flake-check is not covered.` + allowLowDiskHelp,
 		Args: noWaitArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := requireTerminalForAllowLowDisk(allowLowDisk); err != nil {
+				return err
+			}
 			w, err := openWorkspace()
 			if err != nil {
 				return err
 			}
+			installDiskConfirm(cmd, w)
 			ctx := cmd.Context()
 			out := cmd.OutOrStdout()
 			return runWithHooks(ctx, w, "build", func() error {
-				return w.Build(ctx, out, workspace.BuildOptions{Terminal: *terminal, Wait: wait})
+				return w.Build(ctx, out, workspace.BuildOptions{Terminal: *terminal, Wait: wait, AllowLowDisk: allowLowDisk})
 			})
 		},
 	}
 	addWaitFlag(cmd, &wait)
+	cmd.Flags().BoolVar(&allowLowDisk, "allow-low-disk", false, allowLowDiskFlagHelp)
 	return cmd
 }
 
 func workspaceApplyCmd(terminal *string) *cobra.Command {
+	var allowLowDisk bool
 	var force bool
 	var wait time.Duration
 	cmd := &cobra.Command{
@@ -322,20 +330,25 @@ second apply, or a build in the same root, cannot overlap it, and a build in
 another root (a workforest set) fails while it runs. A refused run exits 75 and
 names the holder. Pass --wait=<duration> (the value needs '=', e.g. --wait=5m) to
 wait up to that long; a bare --wait waits indefinitely. Post-hooks run after the
-lock is released. flake-check is not covered.`,
+lock is released. flake-check is not covered.` + allowLowDiskHelp,
 		Args: noWaitArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := requireTerminalForAllowLowDisk(allowLowDisk); err != nil {
+				return err
+			}
 			w, err := openWorkspace()
 			if err != nil {
 				return err
 			}
+			installDiskConfirm(cmd, w)
 			ctx := cmd.Context()
 			out := cmd.OutOrStdout()
 			return runWithHooks(ctx, w, "apply", func() error {
-				return w.Apply(ctx, out, workspace.ApplyOptions{Terminal: *terminal, Force: force, Wait: wait})
+				return w.Apply(ctx, out, workspace.ApplyOptions{Terminal: *terminal, Force: force, Wait: wait, AllowLowDisk: allowLowDisk})
 			})
 		},
 	}
+	cmd.Flags().BoolVar(&allowLowDisk, "allow-low-disk", false, allowLowDiskFlagHelp)
 	cmd.Flags().BoolVar(&force, "force", false, "always rebuild, bypassing the skip-when-unchanged gate")
 	addWaitFlag(cmd, &wait)
 	return cmd
@@ -664,23 +677,29 @@ Afterwards, 'pn workspace explain' reports where the time went.`,
 }
 
 func workspaceUpgradeCmd(terminal *string) *cobra.Command {
-	var inPlace bool
+	var inPlace, allowLowDisk bool
 	cmd := &cobra.Command{
 		Use:   "upgrade",
 		Short: "Update (--scope full) + apply each workspace repo",
+		Long:  "Update (--scope full), then apply each workspace repo." + allowLowDiskHelp,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := requireTerminalForAllowLowDisk(allowLowDisk); err != nil {
+				return err
+			}
 			w, err := openWorkspace()
 			if err != nil {
 				return err
 			}
+			installDiskConfirm(cmd, w)
 			ctx := cmd.Context()
 			out := cmd.OutOrStdout()
 			return runWithHooks(ctx, w, "upgrade", func() error {
-				return w.Upgrade(ctx, out, workspace.UpgradeOptions{Terminal: *terminal, InPlace: inPlace})
+				return w.Upgrade(ctx, out, workspace.UpgradeOptions{Terminal: *terminal, InPlace: inPlace, AllowLowDisk: allowLowDisk})
 			})
 		},
 	}
 	cmd.Flags().BoolVar(&inPlace, "in-place", false, "update phase runs directly on primary main instead of in an isolated worktree")
+	cmd.Flags().BoolVar(&allowLowDisk, "allow-low-disk", false, allowLowDiskFlagHelp)
 	return cmd
 }
 

@@ -26,6 +26,8 @@ type ApplyOptions struct {
 	// Wait is how long to wait for a contended single-flight lock; 0 fails fast,
 	// WaitForever waits indefinitely (see rebuildlock.go).
 	Wait time.Duration
+	// AllowLowDisk: see rebuildOptions.AllowLowDisk.
+	AllowLowDisk bool
 }
 
 // Apply activates the terminal flake, injecting --override-input for
@@ -44,6 +46,7 @@ func (ws *Workspace) Apply(ctx context.Context, out io.Writer, opts ApplyOptions
 		Force:               opts.Force,
 		Builder:             opts.Builder,
 		Wait:                opts.Wait,
+		AllowLowDisk:        opts.AllowLowDisk,
 	})
 }
 
@@ -73,6 +76,12 @@ func (applyVerb) run(ctx context.Context, ws *Workspace, out io.Writer, p *rebui
 		return nil
 	}
 
+	// Disk headroom: after the skip gate (an unchanged apply is never refused)
+	// and before the log opens and sudo is asked for.
+	if err := ws.checkDiskHeadroom(ctx, out, "apply", p, false); err != nil {
+		return err
+	}
+
 	// From here on a real rebuild is happening: retain everything the operator
 	// sees in the apply log (bead pg2-xdvbj; see applylog.go). `out` is rebound to
 	// tee into it, so the terminal output is unchanged. A failure to open the log
@@ -92,6 +101,7 @@ func (applyVerb) run(ctx context.Context, ws *Workspace, out io.Writer, p *rebui
 		fmt.Fprintf(out, "warning: could not retain the apply log: %v\n", logErr)
 	}
 	p.alog = alog
+	alog.recordDisk(p.disk)
 	out = alog.tee(out)
 	defer func() { alog.finish(err) }()
 

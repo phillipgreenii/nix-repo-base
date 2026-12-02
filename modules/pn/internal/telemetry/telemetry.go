@@ -112,6 +112,16 @@ const (
 	AttrPlanFetch       = "pn.plan.fetch"
 	AttrPlanDownloadMiB = "pn.plan.download_mib"
 
+	// Disk-headroom attributes on the pn.repo span of build and apply: what the
+	// disk guard measured and decided (free space before, minimum during, after,
+	// the required figure, where the allowance came from, the verdict).
+	AttrDiskFreeBefore      = "pn.disk.free_before_bytes"
+	AttrDiskFreeMin         = "pn.disk.free_min_bytes"
+	AttrDiskFreeAfter       = "pn.disk.free_after_bytes"
+	AttrDiskRequired        = "pn.disk.required_bytes"
+	AttrDiskAllowanceSource = "pn.disk.allowance_source"
+	AttrDiskVerdict         = "pn.disk.verdict"
+
 	// Rebuild-context attributes on the pn.repo span of build and apply (bead
 	// pg2-sdbhh4.13). pn.verb is not reachable from workspace code, so they live
 	// on pn.repo.
@@ -265,6 +275,25 @@ func PlanVerbLabel(verb string) string {
 		return verb
 	}
 	return "workspace " + verb
+}
+
+// DiskHeadroom is what the disk guard recorded about one build/apply run.
+type DiskHeadroom struct {
+	FreeBefore, FreeMin, FreeAfter, Required uint64
+	AllowanceSource, Verdict                 string
+}
+
+// RecordDiskHeadroom records one run's disk-headroom measurements and verdict on
+// the span in ctx (the pn.repo span).
+func RecordDiskHeadroom(ctx context.Context, d DiskHeadroom) {
+	trace.SpanFromContext(ctx).SetAttributes(
+		attribute.Int64(AttrDiskFreeBefore, int64(d.FreeBefore)),
+		attribute.Int64(AttrDiskFreeMin, int64(d.FreeMin)),
+		attribute.Int64(AttrDiskFreeAfter, int64(d.FreeAfter)),
+		attribute.Int64(AttrDiskRequired, int64(d.Required)),
+		attribute.String(AttrDiskAllowanceSource, d.AllowanceSource),
+		attribute.String(AttrDiskVerdict, d.Verdict),
+	)
 }
 
 // RebuildContext is what a build or apply run records about itself on its

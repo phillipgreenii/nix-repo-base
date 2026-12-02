@@ -99,10 +99,10 @@ func TestRebuildParity_PreludeIdenticalForBuildAndApply(t *testing.T) {
 // prelude, so a step added or dropped after the prelude is a visible, reviewed
 // change (the delta between build and apply is meant to stay small and known).
 func TestRebuildParity_VerbSpecificSteps(t *testing.T) {
-	if got, want := parityRun(t, "build").own, []string{stepReportApplyDecision, stepRunCommand}; !reflect.DeepEqual(got, want) {
+	if got, want := parityRun(t, "build").own, []string{stepReportApplyDecision, stepDiskHeadroom, stepRunCommand}; !reflect.DeepEqual(got, want) {
 		t.Errorf("build steps = %v, want %v", got, want)
 	}
-	want := []string{stepSkipGate, stepApplyLog, stepSudoAuth, stepCaptureHeads, stepRunCommand, stepReadResult, stepProbe, stepSetProfile, stepActivate, stepPostSteps, stepMarkApplied}
+	want := []string{stepSkipGate, stepDiskHeadroom, stepApplyLog, stepSudoAuth, stepCaptureHeads, stepRunCommand, stepReadResult, stepProbe, stepSetProfile, stepActivate, stepPostSteps, stepMarkApplied}
 	if got := parityRun(t, "apply").own; !reflect.DeepEqual(got, want) {
 		t.Errorf("apply steps = %v, want %v", got, want)
 	}

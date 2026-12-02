@@ -410,7 +410,7 @@ func TestBuildLog_RetainedWithContextAndPhases(t *testing.T) {
 		t.Errorf("trace_id = %q, want 32 hex chars", got)
 	}
 	for key, want := range map[string]string{
-		"log_format": "2", "rebuild_reason": "no_record", "max_jobs": "3", "cores": "1", "terminal": "leaf",
+		"log_format": "3", "rebuild_reason": "no_record", "max_jobs": "3", "cores": "1", "terminal": "leaf",
 	} {
 		if got := logKey(header, key); got != want {
 			t.Errorf("header %s = %q, want %q", key, got, want)
@@ -498,7 +498,7 @@ func TestApplyLog_HeaderContextAndPhases(t *testing.T) {
 	}
 	log := logFile(t, "latest")
 	header, _, _ := strings.Cut(log, applyLogOutput)
-	for key, want := range map[string]string{"log_format": "2", "rebuild_reason": "forced", "max_jobs": "auto", "cores": "8"} {
+	for key, want := range map[string]string{"log_format": "3", "rebuild_reason": "forced", "max_jobs": "auto", "cores": "8"} {
 		if got := logKey(header, key); got != want {
 			t.Errorf("header %s = %q, want %q", key, got, want)
 		}

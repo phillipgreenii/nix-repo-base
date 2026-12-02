@@ -35,6 +35,8 @@ type BuildOptions struct {
 	// Wait is how long to wait for a contended single-flight lock; 0 fails fast,
 	// WaitForever waits indefinitely (see rebuildlock.go).
 	Wait time.Duration
+	// AllowLowDisk: see rebuildOptions.AllowLowDisk.
+	AllowLowDisk bool
 }
 
 // Build builds the terminal flake, injecting --override-input for
@@ -53,6 +55,7 @@ func (ws *Workspace) Build(ctx context.Context, out io.Writer, opts BuildOptions
 		ShowNixCommandsOnly: opts.ShowNixCommandsOnly,
 		Builder:             opts.Builder,
 		Wait:                opts.Wait,
+		AllowLowDisk:        opts.AllowLowDisk,
 	})
 }
 
@@ -72,6 +75,13 @@ func (buildVerb) run(ctx context.Context, ws *Workspace, out io.Writer, p *rebui
 	fmt.Fprintf(out, "  --== %s: building flake ==--  \n", p.terminal)
 	ws.recordStep("build", false, stepReportApplyDecision)
 	reason, gateErr := ws.evalApplyDecision(ctx, p.opts.OverridePaths)
+
+	// Disk headroom: after the apply decision, before the log opens, so a refusal
+	// never evicts a retained log. An unchanged tree (apply would skip) is
+	// measured and recorded but never refused.
+	if err := ws.checkDiskHeadroom(ctx, out, "build", p, gateErr == nil && reason == reasonUnchanged); err != nil {
+		return err
+	}
 
 	// From here on the build output is retained in the build log, like apply's
 	// (bead pg2-sdbhh4.14; see applylog.go). `out` is rebound to tee into it, so the
@@ -94,6 +104,7 @@ func (buildVerb) run(ctx context.Context, ws *Workspace, out io.Writer, p *rebui
 		fmt.Fprintf(out, "warning: could not retain the build log: %v\n", logErr)
 	}
 	p.alog = blog
+	blog.recordDisk(p.disk)
 	out = blog.tee(out)
 	defer func() { blog.finish(err) }()
 	blog.recordRefs(nil)

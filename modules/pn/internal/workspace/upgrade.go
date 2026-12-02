@@ -14,6 +14,13 @@ type UpgradeOptions struct {
 	ULLibDir string
 	// InPlace forwards to Update.InPlace (legacy direct-on-main update phase).
 	InPlace bool
+	// AllowLowDisk is passed through to the apply phase.
+	AllowLowDisk bool
+}
+
+// applyOptions is the apply phase's options.
+func (o UpgradeOptions) applyOptions() ApplyOptions {
+	return ApplyOptions{Terminal: o.Terminal, AllowLowDisk: o.AllowLowDisk}
 }
 
 // Upgrade runs Update followed by Apply. Equivalent to the bash one-liner
@@ -22,7 +29,7 @@ func (ws *Workspace) Upgrade(ctx context.Context, out io.Writer, opts UpgradeOpt
 	if err := ws.Update(ctx, out, UpdateOptions{Terminal: opts.Terminal, Recreate: true, ULLibDir: opts.ULLibDir, InPlace: opts.InPlace}); err != nil {
 		return fmt.Errorf("upgrade: update: %w", err)
 	}
-	if err := ws.Apply(ctx, out, ApplyOptions{Terminal: opts.Terminal}); err != nil {
+	if err := ws.Apply(ctx, out, opts.applyOptions()); err != nil {
 		return fmt.Errorf("upgrade: apply: %w", err)
 	}
 	return nil

@@ -52,6 +52,12 @@ func ExitCode(err error) int {
 	}
 	// A check that ran and reported failures (bead pg2-wrujsm): 1 stays the
 	// generic, unplanned error.
+	// A build/apply refused for lack of free space on the store volume: it did not
+	// run (bead-free: see diskguard.go). 73, not 75, because waiting cannot fix it.
+	var dh *workspace.DiskHeadroomError
+	if errors.As(err, &dh) {
+		return workspace.DiskHeadroomExitCode
+	}
 	var cf *workspace.CheckFailedError
 	if errors.As(err, &cf) {
 		return workspace.CheckFailedExitCode
