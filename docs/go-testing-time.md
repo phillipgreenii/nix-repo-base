@@ -70,6 +70,13 @@ func TestRecordStampsRow(t *testing.T) {
 }
 ```
 
+## Exception: the scrapetest helper
+
+The `scrapetest` helper (see [Metrics path requirements](go-daemons.md#metrics-path-requirements))
+must not run inside a `testing/synctest` bubble. A goroutine waiting on a `sync.Mutex` is not durably
+blocked there, so a lock-coupled scrape would hang the bubble instead of failing it. The Poller's own
+timing tests do use `synctest`.
+
 ## Related
 
 - [Go daemons](go-daemons.md): the daemon standard these tests support.

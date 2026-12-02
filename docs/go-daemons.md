@@ -122,6 +122,45 @@ Every Home-Manager (or darwin) module that deploys a Go daemon:
   the operator decision in `decision`. The shared rule is `lib.launchdBackgroundBand` (rule ids
   LB1 to LB4), described in nix-personal ADR 0063.
 
+## Metrics path requirements
+
+A scrape handler (an `http.Handler` mounted at `/metrics`) and a gauge callback (a Prometheus
+`GaugeFunc` or collector, or an OpenTelemetry observable callback) run on the scraper's schedule and
+inside its timeout. The decision is recorded in
+[ADR 0048](adr/0048-scrape-handlers-and-gauge-callbacks-serve-cached-or-bounded-values.md). The
+`pg-go-vet` checker (rule `scrapepath`) enforces it, and every diagnostic links to this section.
+
+A scrape-path function falls in one of three classes:
+
+- **Cached**: it reads a snapshot a background goroutine already built. It MAY run on the scrape path.
+- **Bounded**: it does live work, but the code enforces a deadline on any wait. It MAY run on the
+  scrape path.
+- **Coupled**: it can wait on something the scrape does not control, for example a lock a builder
+  holds while it collects. It MUST NOT run on the scrape path.
+
+Requirements:
+
+- A daemon MUST use `scrapesnap.Poller` (or `scrapesnap.Bounded`) from
+  `github.com/phillipgreenii/x/scrapesnap` for values that need live collection, and MUST publish the
+  freshness series the package provides, so a stale snapshot is visible.
+- Every root package (one that mounts a `/metrics` handler or registers a gauge callback) MUST carry
+  a `scrapetest` test that proves the scrape returns within its deadline while the builder is stuck.
+- Push-mode OpenTelemetry callbacks MUST follow the same rule as scrape handlers.
+
+### Directives
+
+A reviewed exception is a line comment on the root, in one of two forms:
+
+```go
+//scrapepath:bounded test=<TestName> <reason>
+//scrapepath:offpath test=<TestName> <reason>
+```
+
+`bounded` says the code enforces the wait's deadline. `offpath` says only a background builder ever
+collects this root. A directive is valid only with a non-empty reason and a `<TestName>` defined in an
+untagged test file in the same directory. Invalid or unused directives are themselves reported. There
+is no exclude list.
+
 ## Profiling a running daemon
 
 For the capture recipe, reading the output, and the warning about goroutine dumps, follow the
@@ -132,4 +171,5 @@ For the capture recipe, reading the output, and the warning about goroutine dump
 
 - [ADR 0034](adr/0034-opt-in-pprof-endpoint-for-go-daemons.md): the decision to adopt the standard.
 - [Go daemon profiling runbook](go-daemon-profiling-runbook.md): capture and reading profiles.
+- [ADR 0048](adr/0048-scrape-handlers-and-gauge-callbacks-serve-cached-or-bounded-values.md): the scrape-path rule.
 - [Go convention for time in tests](go-testing-time.md): `testing/synctest` first, injected clock for persisted or cross-process time.
