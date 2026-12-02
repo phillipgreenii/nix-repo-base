@@ -35,6 +35,8 @@ github.com/pelletier/go-toml/v2 v2.3.1 h1:MYEvvGnQjeNkRF1qUuGolNtNExTDwct51yp7ol
 github.com/pelletier/go-toml/v2 v2.3.1/go.mod h1:2gIqNv+qfxSVS7cM2xJQKtLSTLUE9V8t9Stt+h56mCY=
 github.com/phillipgreenii/x v0.0.0-20261116135148-eeb0d0a38aa9 h1:QAXrNIWXUbybpyqYU4x/rSDWXKD4gB3LGnzblmE3gQ8=
 github.com/phillipgreenii/x v0.0.0-20261116135148-eeb0d0a38aa9/go.mod h1:G5pSXknsdpB35v2s4dYIsXRgEoXVJVQX4N9J+eHVAiM=
+github.com/phillipgreenii/x v0.0.0-20261202200524-ad890dd75e82 h1:PstYHkb5wDjXtCvdBD/p1edne3BTJsjS/7koYg3Gdf0=
+github.com/phillipgreenii/x v0.0.0-20261202200524-ad890dd75e82/go.mod h1:G5pSXknsdpB35v2s4dYIsXRgEoXVJVQX4N9J+eHVAiM=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
 github.com/russross/blackfriday/v2 v2.1.0/go.mod h1:+Rmxgy9KzJVeS9/2gXHxylqXiyQDYRxCVz55jmeOWTM=
 github.com/spf13/cobra v1.10.2 h1:DMTTonx5m65Ic0GOoRY2c16WCbHxOOw6xxezuLaBpcU=

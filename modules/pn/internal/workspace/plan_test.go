@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Real shapes of nix's plan message (from apply logs 2026-10-21..25), with and
@@ -270,4 +271,52 @@ func TestPlanTap_ZeroThresholdDisablesWarning(t *testing.T) {
 	if tap.stats().Builds != 900 {
 		t.Errorf("stats must still be recorded: %+v", tap.stats())
 	}
+}
+
+type evalStep struct {
+	sec  int
+	text string
+}
+
+// pn.eval.duration's definition: start of the run to the moment the first plan
+// header ("will be built" / "will be fetched") is parsed; the end of the run when
+// nix printed no plan.
+func TestPlanTap_EvalElapsed(t *testing.T) {
+	t0 := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	at := func(s int) time.Time { return t0.Add(time.Duration(s) * time.Second) }
+	run := func(steps []evalStep, endSec int) time.Duration {
+		tap := newPlanTap(&bytes.Buffer{}, 0)
+		var clock time.Time
+		tap.now = func() time.Time { return clock }
+		for _, s := range steps {
+			clock = at(s.sec)
+			_, _ = tap.Write([]byte(s.text))
+		}
+		tap.finish()
+		return tap.evalElapsed(t0, at(endSec))
+	}
+	t.Run("first build header", func(t *testing.T) {
+		got := run([]evalStep{{3, "evaluating...\n"}, {7, planText(2, "")}, {20, "building\n"}}, 60)
+		if got != 7*time.Second {
+			t.Errorf("elapsed = %v, want 7s (the build header, not the later output or the end)", got)
+		}
+	})
+	t.Run("fetch only", func(t *testing.T) {
+		got := run([]evalStep{{9, "this path will be fetched (1.0 MiB download, 2.0 MiB unpacked):\n  " + storeC + "\n"}}, 40)
+		if got != 9*time.Second {
+			t.Errorf("elapsed = %v, want 9s", got)
+		}
+	})
+	t.Run("later plan header does not move it", func(t *testing.T) {
+		got := run([]evalStep{{5, planText(1, "")}, {30, planText(3, "")}}, 60)
+		if got != 5*time.Second {
+			t.Errorf("elapsed = %v, want 5s", got)
+		}
+	})
+	t.Run("no plan uses the end of the run", func(t *testing.T) {
+		got := run([]evalStep{{3, "evaluating...\n"}}, 12)
+		if got != 12*time.Second {
+			t.Errorf("elapsed = %v, want 12s", got)
+		}
+	})
 }

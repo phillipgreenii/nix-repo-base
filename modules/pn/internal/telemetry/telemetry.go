@@ -67,6 +67,7 @@ const (
 	SpanULStep            = "pn.ul.step"
 	MetricCommandDuration = "pn.command.duration"
 	MetricPlanBuilds      = "pn.plan.builds"
+	MetricEvalDuration    = "pn.eval.duration"
 )
 
 // Attribute keys.
@@ -143,6 +144,7 @@ type Telemetry struct {
 	tracer          trace.Tracer
 	commandDuration metric.Float64Histogram
 	planBuilds      metric.Int64Histogram
+	evalDuration    metric.Float64Histogram
 	enabled         bool
 
 	shutdown func(context.Context) error
@@ -179,6 +181,7 @@ func NewWithShutdownTimeout(ctx context.Context, version, spoolDir string, timeo
 	t.tracer = ot.Tracer
 	t.commandDuration = mustHistogram(ot.Meter)
 	t.planBuilds = mustPlanBuilds(ot.Meter)
+	t.evalDuration = mustEvalDuration(ot.Meter)
 	t.shutdown = ot.Shutdown
 	return t, nil
 }
@@ -189,6 +192,7 @@ func Disabled() *Telemetry {
 		tracer:          tracenoop.NewTracerProvider().Tracer(ServiceName),
 		commandDuration: mustHistogram(metricnoop.NewMeterProvider().Meter(ServiceName)),
 		planBuilds:      mustPlanBuilds(metricnoop.NewMeterProvider().Meter(ServiceName)),
+		evalDuration:    mustEvalDuration(metricnoop.NewMeterProvider().Meter(ServiceName)),
 	}
 }
 
@@ -199,6 +203,7 @@ func NewWithProviders(tracer trace.Tracer, meter metric.Meter, shutdown func(con
 		tracer:          tracer,
 		commandDuration: mustHistogram(meter),
 		planBuilds:      mustPlanBuilds(meter),
+		evalDuration:    mustEvalDuration(meter),
 		enabled:         true,
 		shutdown:        shutdown,
 		timeout:         ShutdownTimeout,
@@ -234,6 +239,30 @@ func mustPlanBuilds(m metric.Meter) metric.Int64Histogram {
 		h, _ = metricnoop.NewMeterProvider().Meter(ServiceName).Int64Histogram(MetricPlanBuilds)
 	}
 	return h
+}
+
+func mustEvalDuration(m metric.Meter) metric.Float64Histogram {
+	h, err := m.Float64Histogram(
+		MetricEvalDuration,
+		metric.WithUnit("s"),
+		metric.WithDescription("Evaluation time of one pn build/apply run: from the start of the nix command to the first plan line nix prints (the proxy for the first realisation starting), or to the end of the run when none is printed; by verb and status."),
+	)
+	if err != nil {
+		h, _ = metricnoop.NewMeterProvider().Meter(ServiceName).Float64Histogram(MetricEvalDuration)
+	}
+	return h
+}
+
+// RecordEval records one pn.eval.duration observation for a build/apply run,
+// labelled pn.verb (normalized by PlanVerbLabel, like pn.plan.builds) and status
+// (ok or error, like pn.command.duration). d is the run's evaluation time as
+// defined on mustEvalDuration. Call it once per run that reached the build step.
+func RecordEval(ctx context.Context, verb, status string, d time.Duration) {
+	From(ctx).evalDuration.Record(context.WithoutCancel(ctx), d.Seconds(),
+		metric.WithAttributes(
+			attribute.String(AttrVerb, PlanVerbLabel(verb)),
+			attribute.String(AttrStatus, status),
+		))
 }
 
 // Plan is the size of the nix build plan one build/apply run printed.

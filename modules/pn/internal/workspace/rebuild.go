@@ -224,6 +224,7 @@ func (ws *Workspace) runPlanned(ctx context.Context, out io.Writer, verb string,
 func (ws *Workspace) runPlannedIn(ctx context.Context, out io.Writer, verb string, p *rebuildPlan, dir string, recordPlan bool) error {
 	defer p.disk.startSampler()()
 	tap := newPlanTap(out, ws.config.WarnBuildsThreshold())
+	runStart := tap.now()
 	// ownGroup: a user-run command (build, and apply's build-as-user build; never the
 	// two root steps of the build-as-user flow) runs as its own
 	// process group so a pn-initiated stop reaches every descendant, e.g.
@@ -250,6 +251,11 @@ func (ws *Workspace) runPlannedIn(ctx context.Context, out io.Writer, verb strin
 			DownloadMiB: st.DownloadMiB,
 			HasDownload: st.HasDownload,
 		})
+		status := telemetry.StatusOK
+		if err != nil {
+			status = telemetry.StatusError
+		}
+		telemetry.RecordEval(ctx, verb, status, tap.evalElapsed(runStart, tap.now()))
 	}
 	return err
 }

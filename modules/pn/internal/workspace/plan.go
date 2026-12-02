@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Build-plan size (bead pg2-sdbhh4.10).
@@ -206,12 +207,32 @@ type planTap struct {
 	atLineStart bool
 	warned      bool
 	pending     bool // a warning is due but the stream is mid-line
+
+	now       func() time.Time // the clock (a test seam)
+	planSeen  bool
+	planSeenA time.Time // when the first plan header was parsed
 }
 
 // newPlanTap wraps dst. warnBuilds <= 0 disables the warning (the parsing and
 // the recorded stats are unaffected).
 func newPlanTap(dst io.Writer, warnBuilds int) *planTap {
-	return &planTap{dst: dst, warnBuilds: warnBuilds, atLineStart: true}
+	return &planTap{dst: dst, warnBuilds: warnBuilds, atLineStart: true, now: time.Now}
+}
+
+// evalElapsed is the run's evaluation time (pn.eval.duration): from start to the
+// moment the first plan header ("... will be built" or "... will be fetched") was
+// parsed, the proxy for the start of the first realisation (nix prints its plan
+// after evaluation and before realising anything); when nix printed no plan
+// (nothing to build or fetch), from start to end, the end of evaluation being
+// the end of the run. Never negative.
+func (t *planTap) evalElapsed(start, end time.Time) time.Duration {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	at := end
+	if t.planSeen {
+		at = t.planSeenA
+	}
+	return max(at.Sub(start), 0)
 }
 
 // Write forwards p to dst unchanged and returns dst's result, then observes it.
@@ -222,6 +243,9 @@ func (t *planTap) Write(p []byte) (int, error) {
 	if n > 0 {
 		t.atLineStart = p[n-1] == '\n'
 		t.parser.feed(p[:n])
+		if !t.planSeen && (t.parser.stats.Builds > 0 || t.parser.stats.Fetches > 0) {
+			t.planSeen, t.planSeenA = true, t.now()
+		}
 		t.observe()
 	}
 	return n, err

@@ -356,6 +356,14 @@ from the data; bead `pg2-sdbhh4.21`).
   (`workspace build` or `workspace apply`, the same values as `pn.command.duration`). Its bucket boundaries (0, 25, 50, 100, 200, 300, 400, 600, 1000, 2000) are in
   the shared catalog (`x/otelsetup/metrics.go`, `PlanBuildsBuckets`) so that 400, the alert point, is an
   exact edge; a Prometheus bucket is `le`-inclusive, so a plan of exactly 400 counts in `le="400"`.
+- **Metric** `pn.eval.duration`: a histogram (unit `s`, the default seconds buckets), one observation per
+  build or apply run that reached the build step, labelled by `pn.verb` (`workspace build` or
+  `workspace apply`) and `status` (`ok` or `error`, the run's outcome). Definition: the time from the start
+  of the verb's nix command to the moment pn parses the first plan header nix prints (`... will be built`,
+  or `... will be fetched` when nothing builds); nix prints its plan after evaluation and before
+  realising anything, so this is the proxy for "evaluation ended, first realisation starts". When nix
+  printed no plan the run's end is used (nothing to realise, so the run is its evaluation). It includes
+  nix's own start-up and any wait for the daemon, and a later plan header does not move it.
 - **Known limit**: pn's delta metrics undercount (pn runs were 67.6% of the Tempo count in
   `docs/reviews/2026-10-14-pn-nix-telemetry-observation-findings.md`), so the metric can miss a run.
   The `pn.repo` span attributes in Tempo are the complete record; trend and alert on the metric, count

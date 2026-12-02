@@ -364,11 +364,37 @@ func TestRecordPlan_HistogramAndSpanAttributes(t *testing.T) {
 	telemetry.RecordPlan(context.Background(), "build", telemetry.Plan{})
 }
 
+// RecordEval records seconds, labelled with the full workspace verb and status.
+func TestRecordEval_SecondsVerbAndStatus(t *testing.T) {
+	tel, rec := telemetrytest.New()
+	ctx := telemetry.WithTelemetry(context.Background(), tel)
+	telemetry.RecordEval(ctx, "build", telemetry.StatusError, 2500*time.Millisecond)
+	var h metricdata.Histogram[float64]
+	for _, sm := range rec.Metrics(t).ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name == telemetry.MetricEvalDuration {
+				h = m.Data.(metricdata.Histogram[float64])
+			}
+		}
+	}
+	if len(h.DataPoints) != 1 || h.DataPoints[0].Sum != 2.5 || h.DataPoints[0].Count != 1 {
+		t.Fatalf("histogram = %+v", h.DataPoints)
+	}
+	attrs := h.DataPoints[0].Attributes
+	if v, _ := attrs.Value(telemetry.AttrVerb); v.AsString() != "workspace build" {
+		t.Errorf("pn.verb = %q", v.AsString())
+	}
+	if v, _ := attrs.Value(telemetry.AttrStatus); v.AsString() != telemetry.StatusError {
+		t.Errorf("status = %q", v.AsString())
+	}
+	telemetry.RecordEval(context.Background(), "apply", telemetry.StatusOK, time.Second) // no-op Telemetry must not panic
+}
+
 // Every metric pn creates MUST be in the shared catalog (the dashboard lint
 // checks PromQL names against it), and pn.plan.builds carries its boundaries
 // there.
 func TestMetricNamesAreInTheSharedCatalog(t *testing.T) {
-	for _, name := range []string{telemetry.MetricCommandDuration, telemetry.MetricPlanBuilds} {
+	for _, name := range []string{telemetry.MetricCommandDuration, telemetry.MetricPlanBuilds, telemetry.MetricEvalDuration} {
 		i := slices.IndexFunc(otelsetup.Metrics, func(m otelsetup.MetricSpec) bool { return m.Name == name })
 		if i < 0 {
 			t.Errorf("%s is not in otelsetup.Metrics", name)
