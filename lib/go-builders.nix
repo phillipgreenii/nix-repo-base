@@ -572,10 +572,19 @@ rec {
       config,
       pname ? "golangci-lint",
       modRoot ? null,
+      # Extra checker packages (for example `[ pgGoVet ]`). After golangci-lint
+      # each runs `<tool> ./...` in the same offline vendor env; the first
+      # non-zero exit fails the derivation. Each tool MUST set
+      # `meta.mainProgram`. The default `[ ]` adds nothing to the derivation
+      # (no step, no input), so every existing lint derivation is unchanged.
+      checkTools ? [ ],
     }:
     let
       version = "0.0.0-${(import ./version.nix).mkSrcDigest src}";
       pwd = if modRoot != null then src + "/" + modRoot else src;
+      checkSteps = lib.optionalString (checkTools != [ ]) (
+        lib.concatMapStrings (t: "\n${lib.getExe t} ./...") checkTools
+      );
     in
     assert gomod2nixToml != null;
     pkgs.buildGoApplication (
@@ -592,7 +601,7 @@ rec {
         # restored cache tarball, so a cache env here would be a useless build
         # input that (in Pattern B) is rebuilt on every source edit (ADR 0031).
         disableGoCache = true;
-        nativeBuildInputs = [ pkgs.golangci-lint ];
+        nativeBuildInputs = [ pkgs.golangci-lint ] ++ checkTools;
         # Skip `go test`; linting only. (<module>-go-tests runs the suite.)
         doCheck = false;
         # goConfigHook (vendor setup + GOFLAGS=-mod=vendor) has already run by the
@@ -604,7 +613,7 @@ rec {
           export HOME="$TMPDIR" \
                  GOCACHE="$TMPDIR/go-build" \
                  GOLANGCI_LINT_CACHE="$TMPDIR/golangci-lint"
-          golangci-lint run --config ${config} ./...
+          golangci-lint run --config ${config} ./...${checkSteps}
           runHook postBuild
         '';
         installPhase = "touch $out";
@@ -620,6 +629,21 @@ rec {
       # leaving their derivation hash unchanged (bead pg2-sjxhy).
       // lib.optionalAttrs (modRoot != null) { inherit modRoot; }
     );
+
+  # pgGoVet — the pg-go-vet whole-module checker (modules/pg-go-vet in this
+  # repo; first rule `scrapepath`), built with the caller's pkgs.go. The tool's
+  # go/types MUST be at least the Go of the module it analyses and its
+  # export-data reader MUST read what that Go wrote, so it is built with the same
+  # Go the lint and hook environments put on PATH; bump x/tools with each
+  # nixpkgs Go minor bump, like golangci-lint. Consumers reach it as
+  # `goBuilders.pgGoVet` and list it in mkGoLint's `checkTools`.
+  pgGoVet = mkGoApp {
+    pname = "pg-go-vet";
+    src = ../modules/pg-go-vet;
+    gomod2nixToml = ../modules/pg-go-vet/gomod2nix.toml;
+    subPackages = [ "cmd/pg-go-vet" ];
+    meta.mainProgram = "pg-go-vet";
+  };
 
   # mkGoTest — run the FULL `go test ./...` suite for a Go module OFFLINE,
   # reusing gomod2nix's vendored dep env (ADR 0008), exactly like mkGoLint.

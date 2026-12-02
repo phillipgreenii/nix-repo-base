@@ -964,6 +964,28 @@
                   touch $out
                 '';
 
+            # bats test of the opt-in pg-go-vet hook builder (nix/pg-go-vet-hook.nix)
+            # against the real pg-go-vet and go in a throwaway git repo.
+            pg-go-vet-hook =
+              let
+                hook = (import ./nix/pg-go-vet-hook.nix { inherit pkgs; }).entry;
+              in
+              pkgs.runCommand "check-pg-go-vet-hook"
+                {
+                  nativeBuildInputs = [
+                    pkgs.bats
+                    pkgs.git
+                    pkgs.go
+                  ];
+                  HOOK = hook;
+                  EXPECTED_GO = pkgs.go;
+                }
+                ''
+                  export HOME="$TMPDIR/home"; mkdir -p "$HOME"
+                  bats ${./nix/tests/test-pg-go-vet-hook.bats}
+                  touch $out
+                '';
+
             # Pure-function unit tests for lib/ul-pin.nix:isUnpinnedUpdateLocks,
             # the predicate behind the auto-contributed update-locks-pinned guard
             # (bead pg2-o784p). Covers detected (bare), not-detected (pinned), and
@@ -1935,6 +1957,12 @@
                   gomod2nixToml = ./modules/pn/gomod2nix.toml;
                   config = ./.golangci.yml;
                 };
+                lintNoTools = goBuilders.mkGoLint {
+                  src = ./modules/pn;
+                  gomod2nixToml = ./modules/pn/gomod2nix.toml;
+                  config = ./.golangci.yml;
+                  checkTools = [ ];
+                };
                 test = goBuilders.mkGoTest {
                   src = ./modules/pn;
                   gomod2nixToml = ./modules/pn/gomod2nix.toml;
@@ -1947,6 +1975,8 @@
                   "mkGoBinary doCheck = true reaches mkGoApp's derivation" = binOn.doCheck == true;
                   "mkGoBinary explicit doCheck = false keeps the default drvPath" = binOff.drvPath == bin.drvPath;
                   "mkGoLint still sets doCheck = false" = lint.doCheck == false;
+                  "mkGoLint checkTools = [ ] keeps the drvPath of a call without checkTools" =
+                    lintNoTools.drvPath == lint.drvPath;
                   "mkGoTest still sets doCheck = false" = test.doCheck == false;
                 };
                 failed = builtins.attrNames (lib.filterAttrs (_: ok: !ok) cases);
@@ -2352,6 +2382,39 @@
               subPackages = [ "." ];
               doCheck = true;
             };
+
+            # mkGoLint `checkTools` (pg-go-vet wiring): over the Pattern-B
+            # lib/tests/fixtures/pgovet fixtures (the clean module reaches a local
+            # replace stub of x), a bad module with `checkTools = [ pgGoVet ]` MUST
+            # fail the lint derivation with a `scrapepath:` diagnostic in its log,
+            # the same module with `checkTools = [ ]` MUST build, and the clean
+            # module MUST build with the tool on.
+            test-mkgolint-checktools =
+              let
+                src = lib.fileset.toSource {
+                  root = ./lib/tests/fixtures/pgovet;
+                  fileset = ./lib/tests/fixtures/pgovet;
+                };
+                lintOf =
+                  modRoot: checkTools:
+                  goBuilders.mkGoLint {
+                    pname = "pgovet-${modRoot}";
+                    inherit src modRoot checkTools;
+                    gomod2nixToml = ./lib/tests/fixtures/pgovet + "/${modRoot}/gomod2nix.toml";
+                    config = ./.golangci.yml;
+                  };
+                badWithTool = pkgs.testers.testBuildFailure (lintOf "bad" [ goBuilders.pgGoVet ]);
+                badNoTool = lintOf "bad" [ ];
+                cleanWithTool = lintOf "clean" [ goBuilders.pgGoVet ];
+              in
+              pkgs.runCommand "check-mkgolint-checktools"
+                {
+                  inherit badNoTool cleanWithTool badWithTool;
+                }
+                ''
+                  grep -F 'scrapepath:' $badWithTool/testBuildFailure.log
+                  touch $out
+                '';
 
             # Go build cache env decoupling (ADR 0031, bead pg2-t8807). Eval-only:
             # forces derivation attributes and compares drvPaths, builds nothing.
@@ -3530,6 +3593,12 @@
           # only, no nix at hook time (HK-2), skips inside the nix sandbox.
           // {
             mkGolangciHook = args: import ./nix/golangci-hook.nix args;
+          }
+          # Opt-in pg-go-vet pre-commit / pre-land hook, the sibling of
+          # mkGolangciHook: whole-module scrapepath rule in each touched Go
+          # module, no nix at hook time (HK-2), skips inside the nix sandbox.
+          // {
+            mkPgGoVetHook = args: import ./nix/pg-go-vet-hook.nix args;
           }
           # Shared launchd Background-band rule (nix-personal ADR 0063).
           // {

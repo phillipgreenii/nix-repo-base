@@ -1,0 +1,6 @@
+schema = 3
+cachePackages = [
+  'github.com/phillipgreenii/x',
+]
+
+[mod]
