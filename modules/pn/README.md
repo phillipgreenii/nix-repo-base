@@ -291,6 +291,13 @@ nothing runs) when stdin is not a terminal; agents never ask for it. Settings li
 under `/nix/store`. A measurement error never blocks (one warning, verdict `unknown`). An apply that
 would skip (nothing changed) is never gated.
 
+Rebuilds in different roots are not serialized, so the guard also counts the other live lock holders
+(any root, other pids) when it checks: each adds one more growth allowance to the requirement. A run
+that saw another live rebuild at its start, at a sample or at its end is marked `concurrent=true` in
+its `disk:` trailer, and calibration skips such runs because their drop includes the other run's
+growth. A rebuild that starts alone and is joined later is marked only if it sees the joiner while it
+runs.
+
 On contention the run fails fast with exit status **75** (sysexits `EX_TEMPFAIL`; distinct from 1,
 2, and 69) and a message naming the holder (pid, verb, root, start time). Pass `--wait=<duration>`
 (for example `--wait=5m`) to block up to that long instead; a bare `--wait` waits indefinitely. The

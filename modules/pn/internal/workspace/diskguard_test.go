@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -541,5 +542,71 @@ func TestRebuildConfig_WeakeningOnlyFromStore(t *testing.T) {
 	warn.Reset()
 	if c := LoadDiskGuardConfig(strong, &warn); c.FloorGB != 20 || warn.Len() != 0 {
 		t.Errorf("strengthening: floor=%d warn=%q", c.FloorGB, warn.String())
+	}
+}
+
+// holdOtherRebuild simulates a live rebuild of another process in another root:
+// it holds a build lock exclusively and records a different pid.
+func holdOtherRebuild(t *testing.T, root string, pid int) (release func()) {
+	t.Helper()
+	dir, err := rebuildLockDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	h, busy, err := tryLock(filepath.Join(dir, buildLockName(root, "t")), lockExclusive)
+	if err != nil || busy {
+		t.Fatalf("hold lock: busy=%v err=%v", busy, err)
+	}
+	recordHolder(h, lockHolder{PID: pid, Verb: "build", Root: root, Terminal: "t"})
+	t.Cleanup(h.release)
+	return h.release
+}
+
+func TestDiskGuard_ConcurrentRebuildAddsAllowance(t *testing.T) {
+	e := newGuardEnv(t)
+	e.enable(DiskGuardRefuse, fixedFree(50*gi)) // alone: needs 34, concurrent: needs 12+2*22=56
+	if n := liveRebuildHolders(); n != 0 {
+		t.Fatalf("alone: %d holders", n)
+	}
+	release := holdOtherRebuild(t, t.TempDir(), os.Getpid()+1)
+	_, err := e.build()
+	he := refused(t, err)
+	if he.Required != 56*gi || he.Concurrent != 1 {
+		t.Errorf("required=%d concurrent=%d", he.Required/gi, he.Concurrent)
+	}
+	release()
+	if n := liveRebuildHolders(); n != 0 {
+		t.Errorf("released holder still counted: %d", n)
+	}
+}
+
+func TestDiskGuard_ConcurrentRunExcludedFromCalibration(t *testing.T) {
+	e := newGuardEnv(t)
+	e.enable(DiskGuardRefuse, fixedFree(80*gi))
+	holdOtherRebuild(t, t.TempDir(), os.Getpid()+1)
+	if _, err := e.build(); err != nil {
+		t.Fatal(err)
+	}
+	if line := e.diskLine("build-"); !strings.HasSuffix(line, " concurrent=true") {
+		t.Fatalf("trailer must mark concurrent: %q", line)
+	}
+	// Rewrite that log as a big-drop concurrent run: calibration must ignore it.
+	f := e.logFiles("build-")[0]
+	data, _ := os.ReadFile(f)
+	fresh := regexp.MustCompile(`free_min_bytes=\d+`).ReplaceAllString(string(data), fmt.Sprintf("free_min_bytes=%d", 10*gi))
+	if err := os.WriteFile(f, []byte(fresh), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if drop, _ := calibratedDrop(); drop != 0 {
+		t.Errorf("concurrent run's drop must be excluded, got %d GiB", drop/gi)
+	}
+	// Without the marker the same drop would count.
+	fresh = strings.Replace(fresh, " concurrent=true", "", 1)
+	_ = os.WriteFile(f, []byte(fresh), 0o644)
+	if drop, _ := calibratedDrop(); drop != 70*gi {
+		t.Errorf("unmarked drop = %d GiB, want 70", drop/gi)
 	}
 }

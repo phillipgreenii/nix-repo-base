@@ -114,11 +114,13 @@ func statfsFreeBytes(path string) (uint64, error) {
 // DiskHeadroomError reports a rebuild refused for lack of free space. It exits
 // with DiskHeadroomExitCode (cli.ExitCode).
 type DiskHeadroomError struct {
-	Verb            string
-	Free            uint64
-	Required        uint64
-	Floor           uint64
-	Allowance       uint64
+	Verb      string
+	Free      uint64
+	Required  uint64
+	Floor     uint64
+	Allowance uint64
+	// Concurrent is the number of other live rebuilds the allowance covers.
+	Concurrent      int
 	Cap             uint64
 	AllowanceSource string
 	SourceLog       string
@@ -141,6 +143,9 @@ func (e *DiskHeadroomError) Error() string {
 		why = fmt.Sprintf("the largest drop of the last %d runs, %s, capped at %s", diskCalibrationRuns, e.SourceLog, formatGiB(e.Cap))
 	default:
 		why = "the default"
+	}
+	if e.Concurrent > 0 {
+		why += fmt.Sprintf(", once per rebuild: this one plus %d other live rebuild(s)", e.Concurrent)
 	}
 	return fmt.Sprintf("pn workspace %s refused (exit %d): the nix store volume (/nix/store) has %s free; a rebuild needs %s "+
 		"(floor %s + growth allowance %s: %s). Free space first (%s), then re-run. "+
@@ -175,16 +180,21 @@ func (ws *Workspace) SetDiskConfirm(f func(*DiskHeadroomError) bool) {
 // diskRun is one run's measurements, shared by the check, the sampler and the
 // run-log trailer.
 type diskRun struct {
-	mu         sync.Mutex
-	verdict    string
-	source     string
-	required   uint64
-	measured   bool // free_before is known
-	before     uint64
-	min        uint64
-	after      uint64
-	freeBytes  func(string) (uint64, error)
-	storePath  string
+	mu        sync.Mutex
+	verdict   string
+	source    string
+	required  uint64
+	measured  bool // free_before is known
+	before    uint64
+	min       uint64
+	after     uint64
+	freeBytes func(string) (uint64, error)
+	storePath string
+	// concurrent is set once another live rebuild (a lock holder other than this
+	// process, in any workspace root) is seen at the start, at a sample or at the
+	// end of the run: its growth is in this run's drop, so calibration skips it.
+	concurrent bool
+	liveOthers func() int
 	sampleDone chan struct{}
 }
 
@@ -204,8 +214,59 @@ func (d *diskRun) trailerLine() string {
 	if !d.measured {
 		return fmt.Sprintf("%sverdict=%s", diskLogLinePrefix, d.verdict)
 	}
-	return fmt.Sprintf("%sfree_before_bytes=%d free_min_bytes=%d free_after_bytes=%d required_bytes=%d allowance_source=%s verdict=%s",
+	line := fmt.Sprintf("%sfree_before_bytes=%d free_min_bytes=%d free_after_bytes=%d required_bytes=%d allowance_source=%s verdict=%s",
 		diskLogLinePrefix, d.before, d.min, d.after, d.required, d.source, d.verdict)
+	if d.concurrent {
+		line += " concurrent=true"
+	}
+	return line
+}
+
+// noteConcurrent marks the run concurrent when another rebuild is live now.
+func (d *diskRun) noteConcurrent() {
+	if d.liveOthers == nil || d.liveOthers() == 0 {
+		return
+	}
+	d.mu.Lock()
+	d.concurrent = true
+	d.mu.Unlock()
+}
+
+// liveRebuildHolders counts the distinct live rebuild processes, other than this
+// one, holding a pn lock in the lock directory (any workspace root). A lock file
+// whose flock cannot be taken shared is held exclusively; a finished holder's
+// record is emptied, so only a held lock with a record counts.
+func liveRebuildHolders() int {
+	dir, err := rebuildLockDir()
+	if err != nil {
+		return 0
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return 0
+	}
+	pids := map[int]bool{}
+	for _, e := range entries {
+		n := e.Name()
+		if !strings.HasSuffix(n, ".lock") || (!strings.HasPrefix(n, "build-") && !strings.HasPrefix(n, "apply-")) {
+			continue
+		}
+		path := filepath.Join(dir, n)
+		h, busy, err := tryLock(path, lockProbe)
+		if err != nil {
+			continue
+		}
+		if h != nil {
+			h.release()
+		}
+		if !busy {
+			continue
+		}
+		if rec := readHolder(path); rec != nil && rec.PID != os.Getpid() {
+			pids[rec.PID] = true
+		}
+	}
+	return len(pids)
 }
 
 func (d *diskRun) telemetry() telemetry.DiskHeadroom {
@@ -239,12 +300,14 @@ func (d *diskRun) startSampler() (stop func()) {
 				if free, err := d.freeBytes(d.storePath); err == nil {
 					d.observe(free)
 				}
+				d.noteConcurrent()
 			}
 		}
 	}()
 	return func() {
 		close(done)
 		wg.Wait()
+		d.noteConcurrent()
 		if free, err := d.freeBytes(d.storePath); err == nil {
 			d.observe(free)
 		}
@@ -331,8 +394,8 @@ func calibratedDrop() (uint64, string) {
 		if idx < 0 {
 			continue
 		}
-		before, min, ok := parseDiskLine(string(data)[idx:])
-		if !ok || min >= before {
+		before, min, concurrent, ok := parseDiskLine(string(data)[idx:])
+		if !ok || concurrent || min >= before {
 			continue
 		}
 		if d := before - min; d > best {
@@ -343,8 +406,8 @@ func calibratedDrop() (uint64, string) {
 }
 
 // parseDiskLine finds the `disk:` line in a trailer and returns its
-// free_before_bytes and free_min_bytes.
-func parseDiskLine(trailer string) (before, min uint64, ok bool) {
+// free_before_bytes, free_min_bytes and whether the run was marked concurrent.
+func parseDiskLine(trailer string) (before, min uint64, concurrent, ok bool) {
 	for _, line := range strings.Split(trailer, "\n") {
 		if !strings.HasPrefix(line, diskLogLinePrefix) {
 			continue
@@ -353,6 +416,10 @@ func parseDiskLine(trailer string) (before, min uint64, ok bool) {
 		for _, f := range strings.Fields(strings.TrimPrefix(line, diskLogLinePrefix)) {
 			k, v, found := strings.Cut(f, "=")
 			if !found {
+				continue
+			}
+			if k == "concurrent" {
+				concurrent = v == "true"
 				continue
 			}
 			n, err := strconv.ParseUint(v, 10, 64)
@@ -366,9 +433,9 @@ func parseDiskLine(trailer string) (before, min uint64, ok bool) {
 				min, gotM = n, true
 			}
 		}
-		return before, min, gotB && gotM
+		return before, min, concurrent, gotB && gotM
 	}
-	return 0, 0, false
+	return 0, 0, false, false
 }
 
 // checkDiskHeadroom is the pinned verb-specific disk_headroom step. It ALWAYS
@@ -394,10 +461,14 @@ func (ws *Workspace) checkDiskHeadroom(ctx context.Context, out io.Writer, verb 
 	}
 	allowance, source, srcLog := diskAllowance(g)
 	floor := uint64(g.FloorGB) * gib
-	required := floor + allowance
+	// Each other live rebuild (any root) will grow the store too, and is not
+	// serialized with this one: reserve one more allowance per such holder.
+	others := liveRebuildHolders()
+	required := floor + allowance*uint64(1+others) //nolint:gosec // others is a small non-negative count
 	d := &diskRun{
 		verdict: verdictOK, source: source, required: required, measured: true,
 		before: free, min: free, after: free, freeBytes: g.FreeBytes, storePath: path,
+		concurrent: others > 0, liveOthers: liveRebuildHolders,
 	}
 	p.disk = d
 	switch {
@@ -405,7 +476,8 @@ func (ws *Workspace) checkDiskHeadroom(ctx context.Context, out io.Writer, verb 
 		d.verdict = verdictSkippedUnchanged
 	case free < required:
 		e := &DiskHeadroomError{
-			Verb: verb, Free: free, Required: required, Floor: floor, Allowance: allowance,
+			Verb: verb, Free: free, Required: required, Floor: floor, Allowance: allowance * uint64(1+others), Concurrent: others, //nolint:gosec // small count
+
 			Cap: uint64(g.MaxGrowthAllowanceGB) * gib, AllowanceSource: source, SourceLog: srcLog, Remedy: g.Remedy,
 		}
 		switch {
