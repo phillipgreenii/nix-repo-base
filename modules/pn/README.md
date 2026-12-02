@@ -274,6 +274,23 @@ not conflict. An apply does not wait for builds in other roots. The apply's buil
 depth (it de-duplicates identical plans); the real pin of `./result` is the private per-run directory
 (pg2-sdbhh4.9).
 
+**Disk headroom (exit 73).** Before a build that apply would not skip, or an apply that rebuilds,
+pn checks that the nix store volume has at least `floor_gb` plus a growth allowance free (defaults
+12 + 22 GiB; the allowance is raised to the largest free-space drop recorded in the newest 10 run
+logs, capped at `max_growth_allowance_gb` = 28, so the requirement is always 34 to 40 GiB). When it
+does not, the run exits **73** (sysexits `EX_CANTCREAT`; not 75, because waiting cannot fix a disk),
+builds nothing, writes no run log and appends a `rebuild_refused` record to `events.jsonl`. Exit 73
+means the build did NOT run: it is not a failed build and the code must not be "fixed" in response.
+Do not retry in a loop; free space (the message names the remedy, default `pn store audit`), park
+the work, or escalate. `--allow-low-disk` (build, apply, upgrade) is for an operator at a real
+terminal only: it prompts `Proceed anyway? [y/N]` (end of input is No) and is a usage error (exit 2,
+nothing runs) when stdin is not a terminal; agents never ask for it. Settings live in
+`~/.config/pn/rebuild.toml` (`[disk_guard]` `mode` = `refuse`|`warn`|`off`, `floor_gb`,
+`growth_allowance_gb`, `max_growth_allowance_gb`, `remedy`), rendered by the home option
+`phillipgreenii.pn.rebuild.diskGuard`; a value that weakens the guard is honoured only from a file
+under `/nix/store`. A measurement error never blocks (one warning, verdict `unknown`). An apply that
+would skip (nothing changed) is never gated.
+
 On contention the run fails fast with exit status **75** (sysexits `EX_TEMPFAIL`; distinct from 1,
 2, and 69) and a message naming the holder (pid, verb, root, start time). Pass `--wait=<duration>`
 (for example `--wait=5m`) to block up to that long instead; a bare `--wait` waits indefinitely. The
@@ -410,7 +427,7 @@ activation script's own output), and `~/.local/share/pn-workspace/applied/` hold
   `pn workspace build` always builds, so it always writes one (bead pg2-sdbhh4.14; before it a 29,037 s
   failed build left no human-readable record). Both verbs retain through the same code path
   (`Workspace.rebuild`).
-- **Contents**: a header (`started_at`, `terminal`, `command`, then `log_format: 2`, `trace_id` (the
+- **Contents**: a header (`started_at`, `terminal`, `command`, then `log_format: 3`, `trace_id` (the
   `pn.repo` span's trace, `none` with telemetry off), `rebuild_reason` (`forced`, `dirty`,
   `head_changed`, `no_record`, `unchanged` or `unknown`; for build the read-only "apply would"
   verdict), `max_jobs` and `cores` (read from `/etc/nix/nix.conf` only, as a bare token such as `3` or
@@ -428,15 +445,19 @@ activation script's own output), and `~/.local/share/pn-workspace/applied/` hold
   `prelude_seconds`, `sudo_auth_seconds` (apply only: the up-front sudo prompt), `build_seconds`,
   `activate_seconds` (apply only: set-profile plus activate) and
   `post_steps_seconds` (apply only: nvd diff, fsmonitor restart, markApplied), and
-  `plan: builds=N fetches=M [download_mib=X]` when the build step ran. Phase times and the plan live
+  `plan: builds=N fetches=M [download_mib=X]` when the build step ran, and (format 3) one
+  `disk: free_before_bytes=N free_min_bytes=N free_after_bytes=N required_bytes=N
+allowance_source=<default|calibrated|capped> verdict=<ok|warned|overridden|unknown|skipped_unchanged>`
+  line (`disk: verdict=off` when the guard mode is off; none when the guard is disabled). The
+  `free_before - free_min` drops are the data the growth allowance is calibrated from. Phase times and the plan live
   in the trailer ONLY, never in the output section, whose contract is verbatim terminal output; a
   phase the run never reached has no line. Post-HOOK time is not a phase: hooks run after the trailer
   is written, and show only as `pn.hook` spans in the trace.
   A file with NO `--== pn apply end ==--` (build: `--== pn build end ==--`) trailer is a run that was
   killed before pn could finish (SIGKILL, power loss): read it as incomplete, never as success.
-- **Format version**: `log_format: 2` in the header. A log without that line is version 1 and keeps
+- **Format version**: `log_format: 3` in the header. A log without that line is version 1 and keeps
   every key it had; the version-2 keys (`trace_id`, `rebuild_reason`, `max_jobs`, `cores`, the phase
-  lines, `plan`) are absent from it, so a reader treats a missing key as unknown.
+  lines, `plan`) are absent from it, and a version-2 log lacks the `disk:` line, so a reader treats a missing key as unknown.
 - **Retention**: the newest 30 logs PER VERB are kept; opening a new log removes that verb's older
   ones (ordering by file name, which embeds the start time), so builds never evict apply logs or the
   reverse. Only `apply-*.log` and `build-*.log` files are ever removed.

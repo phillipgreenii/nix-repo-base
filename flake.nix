@@ -3179,6 +3179,30 @@
                   ''
               );
 
+            # Eval + run check: the pn rebuild.toml (disk-headroom guard) is always
+            # installed with the documented defaults, mode = "warn" renders warn,
+            # and an invalid mode fails evaluation. The generated file is read
+            # inside runCommand (no import from derivation).
+            pn-rebuild-toml =
+              let
+                r = import ./tests/pn-rebuild-toml.nix { inherit pkgs; };
+              in
+              pkgs.runCommand "pn-rebuild-toml" { } (
+                if !r.bogusFails then
+                  throw "pn-rebuild-toml: mode = \"bogus\" must fail evaluation"
+                else
+                  ''
+                    set -eu
+                    grep -x 'mode = "refuse"' ${r.defaultSource}
+                    grep -x 'floor_gb = 12' ${r.defaultSource}
+                    grep -x 'growth_allowance_gb = 22' ${r.defaultSource}
+                    grep -x 'max_growth_allowance_gb = 28' ${r.defaultSource}
+                    grep -x 'remedy = "pn store audit"' ${r.defaultSource}
+                    grep -x 'mode = "warn"' ${r.warnSource}
+                    touch $out
+                  ''
+              );
+
             # Eval-level check (bead pg2-y1z3fk): the flox overlay's default
             # (floxPkgs = flox's own cacheable packages output) and its opt-in
             # fallback (floxPkgsNoChecks = the doCheck = false chain) are both

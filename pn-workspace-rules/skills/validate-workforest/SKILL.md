@@ -64,7 +64,12 @@ flake-check`, or `pn workspace build`), then `pn workspace doctor` as the
      code. It MUST NOT run the build in the foreground: at the ceiling the harness
      moves the command to the background and leaves it running with an exit status
      no one can read, and a second build of the same set MUST NOT be started beside
-     it. A non-zero exit is a FAILED build (quote its real error), not "unproven".
+     it. A non-zero exit is a FAILED build (quote its real error), not "unproven",
+     EXCEPT exit **73**: the disk-headroom guard refused to start, nothing was
+     built, and the code is not at fault. Do not retry in a loop, never pass
+     `--allow-low-disk`, and halt and report "validation not run: low disk" with the
+     free figure from the message (park with the precondition key
+     `pn-rebuild-disk-headroom`; a bead that is itself a disk fix is escalated).
      Doctor is short and runs in the foreground afterwards.
    - **A dispatched subagent cannot await a background job across the end of its
      turn** (bd `pg2-es5nn`: a backgrounded stage is torn down mid-write), so it

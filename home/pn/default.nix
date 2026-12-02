@@ -73,6 +73,21 @@ let
     }
   );
 
+  # rebuild.toml is written on EVERY system: the disk-headroom guard of
+  # `pn workspace build/apply/upgrade` (modules/pn internal/workspace/diskguard.go).
+  # pn honours a value that WEAKENS the guard (mode warn/off, a smaller floor or
+  # allowance) only when this file resolves into /nix/store.
+  dcfg = cfg.rebuild.diskGuard;
+  rebuildToml = tomlFormat.generate "pn-rebuild.toml" {
+    disk_guard = {
+      inherit (dcfg) mode;
+      floor_gb = dcfg.floorGb;
+      growth_allowance_gb = dcfg.growthAllowanceGb;
+      max_growth_allowance_gb = dcfg.maxGrowthAllowanceGb;
+      inherit (dcfg) remedy;
+    };
+  };
+
   # Activation check for a missing pn-workspace.toml (bead tc-w1iu3). pn REWRITES
   # that file (`pn workspace init` / `doctor --fix`), so Nix MUST NOT own it
   # (a home.file symlink would be read-only): this only WARNS, never fails and
@@ -189,6 +204,43 @@ in
       };
     };
 
+    rebuild.diskGuard = {
+      mode = mkOption {
+        type = types.enum [
+          "refuse"
+          "warn"
+          "off"
+        ];
+        default = "refuse";
+        description = ''
+          What `pn workspace build/apply/upgrade` do when the nix store volume has
+          less free space than floorGb plus the growth allowance: `refuse` exits 73
+          without building, `warn` prints one warning and proceeds, `off` never
+          measures. Rendered to `~/.config/pn/rebuild.toml`.
+        '';
+      };
+      floorGb = mkOption {
+        type = types.ints.unsigned;
+        default = 12;
+        description = "Free GiB that must remain after the growth allowance (the host sensor's tight edge).";
+      };
+      growthAllowanceGb = mkOption {
+        type = types.ints.unsigned;
+        default = 22;
+        description = "Default GiB a rebuild is expected to grow the volume by (the largest measured drop, rounded up). Raised at run time to the largest drop in the newest run logs, up to maxGrowthAllowanceGb.";
+      };
+      maxGrowthAllowanceGb = mkOption {
+        type = types.ints.unsigned;
+        default = 28;
+        description = "Cap on the growth allowance, so floorGb plus this never exceeds the sensor's plenty edge and the guard cannot refuse forever.";
+      };
+      remedy = mkOption {
+        type = types.str;
+        default = "pn store audit";
+        description = "What the refusal message tells the operator to run first to free space.";
+      };
+    };
+
     telemetry = {
       enable = mkEnableOption "emitting pn / nix build telemetry (OpenTelemetry written to a local spool directory that a collector ingests). This is the RUNTIME default written to `~/.config/pn/telemetry.toml` as `enabled`, not an install gate: the pn tooling and the pg-nix-log-wrapped package are always installed and `enabled = false` only turns emission off";
 
@@ -273,6 +325,7 @@ in
           }
         // {
           ".config/pn/telemetry.toml".source = telemetryToml;
+          ".config/pn/rebuild.toml".source = rebuildToml;
         };
     };
   };
