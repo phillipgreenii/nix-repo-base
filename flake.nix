@@ -63,6 +63,7 @@
         ./flake-modules/alert-contract.nix
         ./tests/alert-contract/module.nix
         (import ./flake-modules/overlays/gomod2nix.nix inputs)
+        ./flake-modules/overlays/cmux.nix
       ];
 
       systems = [
@@ -3405,6 +3406,7 @@
           alert-contract = ./flake-modules/alert-contract.nix;
           gomod2nix-overlay = import ./flake-modules/overlays/gomod2nix.nix inputs;
           unstable-overlay = ./flake-modules/overlays/unstable.nix;
+          cmux-overlay = ./flake-modules/overlays/cmux.nix;
           llm-agents-overlay = ./flake-modules/overlays/llm-agents.nix;
           vscode-extensions-overlay = ./flake-modules/overlays/vscode-extensions.nix;
           flox-overlay = ./flake-modules/overlays/flox.nix;
