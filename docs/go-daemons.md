@@ -115,6 +115,12 @@ Every Home-Manager (or darwin) module that deploys a Go daemon:
   precedent.
 - MUST, when a wrapper script backgrounds the daemon, forward TERM to it and wait for it, so launchd's
   signal reaches the daemon and the job stays alive until the daemon exits.
+- MUST NOT run at `ProcessType = "Background"` when the daemon serves requests (a scrape, an RPC or
+  HTTP call, a webhook, a reverse-proxied port, a launchd Sockets or MachServices endpoint): use
+  Standard (the band pg-router and dolt use), and push heavy work to `taskpolicy -b` children. A
+  Background job MUST declare `backgroundBand.{serves,reason}`; a serving Background job also needs
+  the operator decision in `decision`. The shared rule is `lib.launchdBackgroundBand` (rule ids
+  LB1 to LB4), described in nix-personal ADR 0063.
 
 ## Profiling a running daemon
 

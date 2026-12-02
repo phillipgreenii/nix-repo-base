@@ -979,6 +979,20 @@
                   "echo ${pkgs.lib.escapeShellArg (builtins.toJSON failures)} >&2; exit 1"
               );
 
+            # Unit tests for lib/launchd-background-band.nix (nix-personal ADR 0063):
+            # pass cases, one negative control per rule id LB1-LB4, blank-decision
+            # type rejection, and the every-rule-id-has-a-negative-case mutant control.
+            launchd-background-band-tests =
+              let
+                failures = import ./lib/launchd-background-band-tests.nix { inherit (pkgs) lib; };
+              in
+              pkgs.runCommand "check-launchd-background-band-tests" { } (
+                if failures == [ ] then
+                  "touch $out"
+                else
+                  "echo ${pkgs.lib.escapeShellArg (builtins.toJSON failures)} >&2; exit 1"
+              );
+
             # Fixture test for the NRB_REV extraction jq filter that each consumer
             # update-locks.sh uses to pin the resolver (bead pg2-o784p). Asserts both
             # branches: node present -> rev; node absent -> empty (unpinned fallback).
@@ -3500,6 +3514,10 @@
           # only, no nix at hook time (HK-2), skips inside the nix sandbox.
           // {
             mkGolangciHook = args: import ./nix/golangci-hook.nix args;
+          }
+          # Shared launchd Background-band rule (nix-personal ADR 0063).
+          // {
+            launchdBackgroundBand = import ./lib/launchd-background-band.nix;
           }
           # Activation-script output helpers
           // (import ./lib/activation.nix { })
