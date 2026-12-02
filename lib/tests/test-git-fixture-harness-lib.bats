@@ -432,40 +432,46 @@ _gfh_plant_decoy_and_target() {
 # Cost guard. Under bats every simple command in a function runs bats' DEBUG
 # trap, so gfh_reset_env's cost is (exported vars) x (commands per iteration);
 # a per-variable inner loop once made every gfh_setup cost ~2.5s and pushed the
-# lib bats project past pg-test-runner's 300s cap. In-process on purpose (a
-# `run bash -c` child has no DEBUG trap and would not see the cost). The bound
-# is several times the cost measured for the single-pass loop and below what
-# the old per-variable loop took for the same population.
-@test "gfh_reset_env: scrubs 500 extra exported vars inside bats within the DEBUG-trap-bound budget" {
-  source "$GFH_LIB"
-  local i start_us end_us
-  for i in $(seq 1 500); do
-    export "FIXTURE_COST_GUARD_JUNK_$i"=x
+# lib bats project past pg-test-runner's 300s cap. The guard is deterministic,
+# not a wall-clock bound (which flaked on a loaded host): it installs a counting
+# DEBUG trap and asserts how many times that trap fires inside gfh_reset_env.
+# gfh_reset_env lifts the trap for its scan, so the count is a small constant
+# that does not grow with the number of exported variables. In-process on
+# purpose (a `run bash -c` child has no DEBUG trap and would not see the cost).
+_gfh_count_debug_firings() {
+  # Usage: _gfh_count_debug_firings <junk-prefix> <n-vars>; sets GFH_TEST_FIRINGS.
+  local prefix=$1 n=$2 i orig_trap
+  for ((i = 1; i <= n; i++)); do
+    export "${prefix}_$i"=x
   done
-  start_us=${EPOCHREALTIME/./}
+  orig_trap="$(trap -p DEBUG)"
+  GFH_TEST_FIRINGS=0
+  trap 'GFH_TEST_FIRINGS=$((GFH_TEST_FIRINGS + 1))' DEBUG
   gfh_reset_env
-  end_us=${EPOCHREALTIME/./}
-  [ -z "${FIXTURE_COST_GUARD_JUNK_500+x}" ]
-  echo "gfh_reset_env took $(((end_us - start_us) / 1000)) ms" >&3
-  [ $(((end_us - start_us) / 1000)) -lt 4000 ]
+  trap - DEBUG
+  [ -z "$orig_trap" ] || eval "$orig_trap"
 }
 
-# Tighter guard for the trap-lifted scan: with the DEBUG trap suspended, 500 extra
-# variables cost ~0.15s (measured); the single-pass loop WITH the trap cost ~1.7s
-# for the same population. 1500 ms separates the two while leaving ~10x headroom
-# for a loaded host. In-process on purpose, see the guard above.
-@test "gfh_reset_env: 500 extra exported vars cost well under what the DEBUG-trapped loop did" {
+@test "gfh_reset_env: scrubs 500 extra exported vars without a DEBUG-trap firing per variable" {
   source "$GFH_LIB"
-  local i start_us end_us
-  for i in $(seq 1 500); do
-    export "FIXTURE_COST_GUARD2_JUNK_$i"=x
-  done
-  start_us=${EPOCHREALTIME/./}
-  gfh_reset_env
-  end_us=${EPOCHREALTIME/./}
-  [ -z "${FIXTURE_COST_GUARD2_JUNK_500+x}" ]
-  echo "gfh_reset_env (trap lifted) took $(((end_us - start_us) / 1000)) ms" >&3
-  [ $(((end_us - start_us) / 1000)) -lt 1500 ]
+  _gfh_count_debug_firings FIXTURE_COST_GUARD_JUNK 500
+  [ -z "${FIXTURE_COST_GUARD_JUNK_500+x}" ]
+  echo "DEBUG trap fired $GFH_TEST_FIRINGS times for 500 vars" >&3
+  # The per-variable loop fired the trap at least once per variable (>= 500).
+  [ "$GFH_TEST_FIRINGS" -lt 100 ]
+}
+
+# The trap-lifted scan's firing count MUST NOT depend on the population size.
+@test "gfh_reset_env: DEBUG-trap firings do not grow with the number of exported vars" {
+  source "$GFH_LIB"
+  local few many
+  _gfh_count_debug_firings FIXTURE_COST_GUARD2_FEW 5
+  few=$GFH_TEST_FIRINGS
+  _gfh_count_debug_firings FIXTURE_COST_GUARD2_MANY 500
+  many=$GFH_TEST_FIRINGS
+  [ -z "${FIXTURE_COST_GUARD2_MANY_500+x}" ]
+  echo "firings: 5 vars=$few, 500 vars=$many" >&3
+  [ "$many" -le $((few + 5)) ]
 }
 
 @test "gfh_reset_env: puts the caller's DEBUG trap back exactly as it found it" {
