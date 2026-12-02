@@ -148,7 +148,8 @@ func TestRealRunner_CancelDeliversSIGTERM(t *testing.T) {
 	waitForFile(t, ready)
 	cancel()
 	select {
-	case <-done:
+	case err := <-done:
+		t.Logf("process exited: %v", err)
 	case <-time.After(10 * time.Second):
 		t.Fatal("Run did not return after cancel")
 	}

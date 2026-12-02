@@ -193,7 +193,9 @@ func TestRealRunner_OwnProcessGroupIsOptIn(t *testing.T) {
 		var err error
 		pgid, err = syscall.Getpgid(pid)
 		_ = syscall.Kill(pid, syscall.SIGKILL)
-		<-done
+		if err := <-done; err != nil {
+			t.Logf("process exited: %v", err)
+		}
 		if err != nil {
 			t.Fatalf("Getpgid(%d): %v", pid, err)
 		}

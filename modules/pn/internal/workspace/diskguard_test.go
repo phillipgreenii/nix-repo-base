@@ -207,7 +207,7 @@ func TestDiskGuard_ApplyRefusedBeforeSudo(t *testing.T) {
 	e := newGuardEnv(t)
 	e.enable(DiskGuardRefuse, fixedFree(8*gi))
 	_, err := e.apply(true)
-	refused(t, err)
+	_ = refused(t, err)
 	if n := e.calls("sudo"); n != 0 {
 		t.Errorf("sudo ran %d times before the refusal", n)
 	}
@@ -247,7 +247,7 @@ func TestDiskGuard_BuildWhenApplyWouldSkipNotRefused(t *testing.T) {
 	// Control: after a head change apply would rebuild, so the build is refused.
 	e.f.head.Store("h2")
 	_, err := e.build()
-	refused(t, err)
+	_ = refused(t, err)
 }
 
 func TestDiskGuard_DisabledNeverMeasures(t *testing.T) {

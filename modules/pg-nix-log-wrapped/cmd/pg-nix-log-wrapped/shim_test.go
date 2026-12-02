@@ -369,7 +369,8 @@ func TestShimSignalsAndExitCodes(t *testing.T) {
 			time.Sleep(100 * time.Millisecond)
 			_ = cmd.Process.Signal(syscall.SIGTERM)
 			select {
-			case <-done:
+			case err := <-done:
+				t.Logf("process exited: %v", err)
 			case <-time.After(20 * time.Second):
 				t.Fatal("timed out waiting for exit")
 			}

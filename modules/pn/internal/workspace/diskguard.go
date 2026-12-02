@@ -195,7 +195,6 @@ type diskRun struct {
 	// end of the run: its growth is in this run's drop, so calibration skips it.
 	concurrent bool
 	liveOthers func() int
-	sampleDone chan struct{}
 }
 
 func (d *diskRun) observe(free uint64) {

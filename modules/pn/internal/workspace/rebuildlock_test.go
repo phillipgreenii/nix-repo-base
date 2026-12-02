@@ -184,7 +184,8 @@ func wantBusy(t *testing.T, err error, key, holderVerb, holderRoot string) *Lock
 // blockedFor reports whether done stays unresolved for d.
 func blockedFor(done <-chan error, d time.Duration) bool {
 	select {
-	case <-done:
+	case err := <-done:
+		_ = err
 		return false
 	case <-time.After(d):
 		return true
