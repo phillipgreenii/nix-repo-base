@@ -59,7 +59,7 @@ Still supported, and needed where the shim is not on `PATH` (for example `sudo`,
 
 ```bash
 pg-nix-log-wrapped -- nix flake check
-pg-nix-log-wrapped -- darwin-rebuild build --flake .
+pg-nix-log-wrapped -- nix build --no-link .#darwinConfigurations.<host>.system
 ```
 
 Synopsis (from `--help`):

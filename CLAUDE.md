@@ -458,8 +458,8 @@ bead pg2-9ova0) — the prior claim below still holds, and is narrower than it m
 
 pn builds against worktrees only via a coordinated workforest set (`pn workspace workforest add`),
 where ALL repos resolve to set worktrees on the same branch — it cannot mix one repo-from-worktree
-with canonical siblings. WORKAROUND: invoke `nix build .#darwinConfigurations.<host>.system` (or
-`darwin-rebuild build`) directly from the terminal repo, replicating pn's sibling
+with canonical siblings. WORKAROUND: invoke `nix build --no-link .#darwinConfigurations.<host>.system`
+(never `darwin-rebuild build`, which leaves a `./result` GC root) directly from the terminal repo, replicating pn's sibling
 `--override-input <alias> git+file://<path>` flags by hand with the target repo's path swapped to
 the worktree path — or simply run `nix flake check`/`nix build` directly INSIDE the worktree: that
 never routes through pn's repo-path resolution, so it is worktree-correct by construction.
