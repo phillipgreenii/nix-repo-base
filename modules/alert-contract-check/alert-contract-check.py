@@ -554,18 +554,21 @@ def canon(obj):
     return json.dumps(obj, sort_keys=True)
 
 
-def mapped_alerts(exp_alerts, uid, title):
+def mapped_alerts(exp_alerts, uid):
     out = []
     for alert in exp_alerts or []:
         labels = norm_labels(alert.get("exp_labels"), {"rule_uid": uid})
         ann = {str(k): str(v) for k, v in (alert.get("exp_annotations") or {}).items()}
-        ann["title"] = title
         out.append((labels, ann))
     return out
 
 
 def alerts_equal(new_alerts, mapped):
-    """Labels equal; native annotations contain every mapped annotation."""
+    """Labels equal; when the native case lists exp_annotations they contain every mapped annotation.
+
+    The title is checked once per rule by the static field diff, so a native case need not repeat it
+    and a native case that lists no exp_annotations is not compared on annotations at all.
+    """
     if len(new_alerts or []) != len(mapped):
         return False
     new = [
@@ -575,7 +578,7 @@ def alerts_equal(new_alerts, mapped):
     remaining = list(new)
     for labels, ann in mapped:
         for cand in remaining:
-            if cand[0] == labels and all(cand[1].get(k) == v for k, v in ann.items()):
+            if cand[0] == labels and (not cand[1] or all(cand[1].get(k) == v for k, v in ann.items())):
                 remaining.remove(cand)
                 break
         else:
@@ -654,8 +657,29 @@ def baseline_loki_shape(rule):
     )
 
 
+def baseline_expr(rule):
+    """The query expression of a baseline Grafana rule (refId A), or an empty string."""
+    for item in rule.get("data") or []:
+        if item.get("refId") == "A":
+            return str((item.get("model") or {}).get("expr", ""))
+    return ""
+
+
+def never_empty(rule):
+    """True when the baseline query can never return no data (it ends in `or vector(0)`), so its
+    noDataState: Alerting never produced a no-data alert and needs no absence form (R4)."""
+    return re.search(r"\bor\s+vector\(\s*0\s*\)\s*\)*\s*$", baseline_expr(rule)) is not None
+
+
+def needs_no_data(rule):
+    return rule.get("noDataState") == "Alerting" and not never_empty(rule)
+
+
 def diff_fields(uid, entry, native, fl):
     rule = entry["rule"]
+    title = rule.get("title")
+    if title is not None and str(native["annotations"].get("title")) != str(title):
+        fl.add("C7-FIELD-DIFF", uid, f"title annotation: baseline {title!r}, native {native['annotations'].get('title')!r}")
     if not dur_eq(rule.get("for"), native["for"]):
         fl.add("C7-FIELD-DIFF", uid, f"for: baseline {rule.get('for')!r}, native {native['for']!r}")
     if not dur_eq(rule.get("keepFiringFor"), native["keep_firing_for"]):
@@ -665,7 +689,7 @@ def diff_fields(uid, entry, native, fl):
             fl.add("C7-FIELD-DIFF", uid, f"label {key}: baseline {value!r}, native {native['labels'].get(key)!r}")
     if entry["interval"] is not None and not dur_eq(entry["interval"], native["interval"]):
         fl.add("C7-FIELD-DIFF", uid, f"group interval: baseline {entry['interval']!r}, native {native['interval']!r}")
-    if rule.get("noDataState") == "Alerting" and "absent_over_time(" not in native["expr"]:
+    if needs_no_data(rule) and "absent_over_time(" not in native["expr"]:
         fl.add("C7-FIELD-DIFF", uid, "noDataState: Alerting has no absent_over_time( form in the native expr")
     if native["engine"] == "loki":
         want, got = baseline_loki_shape(rule), sum_shape(native["expr"])
@@ -676,7 +700,6 @@ def diff_fields(uid, entry, native, fl):
 def check_cases(cfg, uid, entry, native, base, fl):
     if native["engine"] == "loki":
         return
-    title = str(entry["rule"].get("title", ""))
     token = "wrapped:" + uid.replace("-", "_")
     groups = native_tests(cfg, native)
     for fname, doc in base["tests"]:
@@ -686,7 +709,7 @@ def check_cases(cfg, uid, entry, native, base, fl):
             for art in case.get("alert_rule_test") or []:
                 if art.get("alertname") != uid:
                     continue
-                mapped = mapped_alerts(art.get("exp_alerts"), uid, title)
+                mapped = mapped_alerts(art.get("exp_alerts"), uid)
                 # A baseline case expecting no alert at t is matched by a native empty case at any
                 # t' in [t, t + keep_firing_for]; a non-empty case keeps the identical eval_time.
                 t_base = parse_duration(art.get("eval_time")) or 0.0
@@ -1066,7 +1089,7 @@ def c8_prometheus(cfg, path, tdir, rules, fl):
         if not any(not firing for _, firing in mine):
             fl.add("C8-NO-QUIET", uid, "no test case with an empty exp_alerts")
         if uid in baseline:
-            needs = baseline[uid]["rule"].get("noDataState") == "Alerting"
+            needs = needs_no_data(baseline[uid]["rule"])
         else:
             needs = "absent_over_time(" in rule["expr"]
         if needs and not any(empty and firing for empty, firing in mine):

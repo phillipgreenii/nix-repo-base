@@ -7,4 +7,6 @@ deleteRules:
   - orgId: 1
     uid: good-log-errors
   - orgId: 1
+    uid: good-heartbeat
+  - orgId: 1
     uid: good-retired

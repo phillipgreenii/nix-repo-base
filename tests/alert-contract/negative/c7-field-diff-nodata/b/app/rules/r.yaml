@@ -1,0 +1,17 @@
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: g
+    interval: 1m
+    rules:
+      - uid: neg-a
+        title: T
+        for: 10m
+        noDataState: Alerting
+        labels:
+          severity: warning
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            model:
+              expr: up

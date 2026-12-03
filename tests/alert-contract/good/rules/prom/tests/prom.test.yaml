@@ -103,3 +103,31 @@ tests:
       - eval_time: 10m
         alertname: good-new
         exp_alerts: []
+  # The baseline query ends in `or vector(0)`, so it never had no data: no absence form and no
+  # no-data case are required (R4).
+  - name: heartbeat down fires
+    interval: 1m
+    input_series:
+      - series: up{job="hb"}
+        values: "0x20"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: good-heartbeat
+        exp_alerts:
+          - exp_labels:
+              severity: error
+              rule_uid: good-heartbeat
+            exp_annotations:
+              title: "Good heartbeat"
+              summary: "Good heartbeat summary"
+              description: "Good heartbeat: first check is the dashboard."
+              runbook_id: good/heartbeat
+  - name: heartbeat up is quiet
+    interval: 1m
+    input_series:
+      - series: up{job="hb"}
+        values: "1x20"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: good-heartbeat
+        exp_alerts: []

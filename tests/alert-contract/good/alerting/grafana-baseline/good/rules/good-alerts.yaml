@@ -78,6 +78,30 @@ groups:
                 - evaluator:
                     type: gt
                     params: [0]
+      - uid: good-heartbeat
+        title: Good heartbeat
+        condition: C
+        for: 5m
+        noDataState: Alerting
+        execErrState: Error
+        labels:
+          severity: error
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            model:
+              expr: 'sum(up{job="hb"}) or vector(0)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: reduce
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    type: lt
+                    params: [1]
       - uid: good-retired
         title: Good retired
         condition: C

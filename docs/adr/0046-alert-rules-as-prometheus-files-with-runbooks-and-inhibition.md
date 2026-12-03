@@ -115,6 +115,9 @@ flowchart LR
 
 - Inhibition cannot be unit tested with promtool; one opt-in end-to-end test against a real
   Alertmanager covers it, outside `checks` per [ADR 0024](0024-build-tagged-suites-need-their-own-check.md).
+- The pilot ports amended the contract (the C7 case mappings, the `title` check, the `or vector(0)`
+  exemption from R4, the stub export and several page clarifications); the numbered list is the
+  "Pilot amendments" section of the convention page, which is the record of what changed.
 - Four spikes (forwarded Grafana labels, embedded mute, edge idempotence, `ALERTS` remote-write)
   are facts verified inside Phase 1, not open decisions.
 

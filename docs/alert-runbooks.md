@@ -88,6 +88,7 @@ groups:
           summary: "..."
           description: "Short: what fired, first check."
           runbook_id: <app>/tips-stale
+          sleep_class: staleness # a tips-stale rule is a wall-clock age (R8)
 ```
 
 - **R1.** Every alerting rule MUST carry the `rule_uid` label (matching `^[a-z0-9-]{1,40}$`, unique
@@ -105,7 +106,11 @@ groups:
   runbook's "Possible causes".
 - **R4.** A Grafana `noDataState: Alerting` MUST become an explicit absence form chosen so the
   alert's label set equals the Grafana one (for example `absent_over_time(...)` wrapped to drop
-  selector labels), with a promtool test for the no-data case.
+  selector labels), with a promtool test for the no-data case. A rule whose baseline query can
+  never return no data (it ends in `or vector(0)`) never produced a no-data alert, so it is exempt:
+  C7 requires no absence form and C8 no no-data case for it, and a port MUST NOT add an absence arm
+  that changes behaviour. A Loki rule meets the no-data case through a positive fixture that
+  selects zero lines (see [Log rules](#log-rules)).
 - **R5.** A per-rule Grafana `execErrState: Error` MUST be replaced by two meta-rules: one on
   Prometheus' `prometheus_rule_evaluation_failures_total` by `rule_group` (owned by the Prometheus
   module) and one on the Loki ruler's evaluation-failure metric scraped from the Loki job (owned by
@@ -127,9 +132,13 @@ groups:
     native entry with the same `alertname`, identical `input_series` and an empty `exp_alerts` at an
     `eval_time` t' with t <= t' <= t + the native rule's `keep_firing_for` (an absent
     `keep_firing_for` counts as 0), while a non-empty `exp_alerts` keeps the identical `eval_time`;
+    the `title` is compared once per rule by the static field diff (the native `title` annotation
+    equals the baseline `title`), so a native case need not repeat it; a native `exp_alerts` entry is
+    compared on annotations only when it lists `exp_annotations`, and promtool then requires the
+    FULL annotation set of the rule (`title`, `summary`, `description`, `runbook_id`);
   - a static field diff per uid between the baseline Grafana rule and the Prometheus rule: `for`,
-    `keepFiringFor` to `keep_firing_for`, labels, severity, group interval, and `noDataState:
-Alerting` to an R4 form with a no-data test case;
+    `keepFiringFor` to `keep_firing_for`, labels, severity, group interval, the `title` annotation,
+    and `noDataState: Alerting` to an R4 form with a no-data test case;
   - every baseline uid on the repo's `ported` list or its `retired` list, so a dropped rule cannot
     pass silently.
 
@@ -137,6 +146,11 @@ Alerting` to an R4 form with a no-data test case;
   R4 applies, and the log-rule cases below. Rules with no baseline tests get new tests. Baselines
   are removed in the final cleanup phase. Fields promtool cannot exercise (`keep_firing_for`,
   absence semantics) are covered by the static diff, not by tests.
+
+- **R8.** Every alerting rule, Prometheus and Loki, MUST carry the annotation `sleep_class` with one
+  of `staleness`, `rate`, `persistent` or `event`, and MAY carry one `sleep_waive` annotation.
+  [alert-host-sleep.md](alert-host-sleep.md) defines the classes, the waiver kinds and the gate or
+  bridge each class needs; this page does not restate them. H1 enforces R8, not C2.
 
 Registration. `phillipgreenii.observability.prometheusRuleFiles` is a list of paths, beside the
 existing `alertRuleFiles`. This repo MUST export ONE options module declaring every option an app
@@ -155,7 +169,10 @@ null means the observability repo falls back to the loopback address of the runb
 EXISTING options (`alertRuleFiles`, `logSources`, `metricsTargets`) stay declared for real by the
 repo that owns the observability stack, so the shared module MUST NOT declare them. A second
 export, `darwinModules.alert-contract-option-stubs`, imports the first and adds narrow stubs of
-those existing options; it is for standalone evaluation tests of sibling repos only, and a machine
+those existing options (`alertRuleFiles`, `logSources` and `metricsTargets` as untyped attribute
+sets, plus `enable` and `dashboardProviders`); a test that asserts the defaults of the typed
+`logSources` or `metricsTargets` submodules declares them itself instead of importing the stubs. The
+stubs are for standalone evaluation tests of sibling repos only, and a machine
 build MUST NOT import it.
 
 ## Log rules
@@ -170,7 +187,7 @@ sample, and every collector restart resets its counters).
   `sum(count_over_time({service_name="pg-claude-code-recorder"} | json | event="shutdown_overrun" [24h])) > 0`.
 - The [rule contract](#rule-contract) applies unchanged: `alert:` equals `rule_uid`, the same labels
   and annotations, `inhibited_by`, group `interval:` equal to the Grafana interval, and
-  `for`/`keep_firing_for` carried over. Absence uses LogQL `absent_over_time`. A value rule stays a
+  `for`/`keep_firing_for` carried over. Absence uses LogQL `absent_over_time`. A Loki rule that needs a no-data case gets it as a positive fixture that selects zero lines. A value rule stays a
   LogQL query.
 - Registration: `phillipgreenii.observability.lokiRuleFiles` (list of paths), declared in the
   shared options module. The build MUST generate a store directory `<dir>/fake/rule-N.yaml` (`fake`
@@ -352,7 +369,21 @@ key>`. (`escalation` is excluded because `pg-router-probe` already strips it whi
 ## Contract checks
 
 Every producing repo runs these over what it registers. They are exported from this repo as a flake
-module plus option stubs.
+module plus option stubs. The flake module has no `enable` option: importing
+`flakeModules.alert-contract` turns the checks on and generates them for every system, and a repo
+sets only `phillipgreenii.alertContract.*` values (rule files, `portRecord`, `baselineDir`,
+`logSourceNames`, `templates`).
+
+Which files a repo registers. `grafanaRuleFiles` lists only plain files in the source tree, because
+a native check reads a path; a Grafana rule file rendered by Nix cannot be listed, so C6-DOUBLE
+cannot see a rendered Grafana uid that is also ported, and X1 is the guard for those. A repo
+registers in `prometheusRuleFiles` and `lokiRuleFiles` only files that satisfy C6 and C8, that is
+files whose rules are on `ported` or `new-rules` and that have a `tests/` directory; a native file
+the repo owns that is not a port and has no tests (the R5 meta-rules) stays unregistered at repo
+level and is checked by X4 in the machine build. A rule option whose value is a threshold or window
+rendered into a Grafana rule becomes a literal in the native rule file, and the module MUST pin the
+option to that literal with an assertion, because a native rule file is a static file the checks
+and tests read as it is.
 
 | Check | Requirement                                                                                                                                                                                                                                                                                     |
 | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -373,7 +404,9 @@ MUST also have a Grafana delete entry, as `ported` does. `undocumented` is an OB
 `{"ceiling": <integer>, "entries": [<uid string or template object>, ...]}`: C4 fails when
 `entries` is longer than `ceiling` or names a rule that already has a runbook, so the list only
 shrinks and raising `ceiling` shows in review. C6 finds Grafana delete entries as the
-`deleteRules[].uid` values of the repo's registered Grafana delete files.
+`deleteRules[].uid` values of the repo's registered Grafana delete files. A rule retired BEFORE its
+app's port (a delete entry whose uid never appears in the baseline) stays only in the delete file:
+it has no port-record entry and no check reads it.
 
 Grafana rule YAML of a ported uid. In the SAME change that ports a rule, its definition MUST be
 removed from the registered Grafana rule file (a file left with no rules MUST be deleted and
@@ -407,7 +440,9 @@ Cross-package rule readers. Several packages read ANOTHER package's Grafana rule
 handler contract tests reading the router's `alerts.yaml`, desk tests reading the probe's source and
 parsing `data[].model.expr` to catch rules on metrics nothing emits, and signals-registration flake
 checks). These MUST move onto one shared rule reader that understands both formats, and a port MUST
-neither break nor delete them.
+neither break nor delete them. A Go module that other modules depend on MAY read a native rule file
+line by line without the shared reader, where adding the reader would force a `replace` and a
+vendored-hash update on every dependent module; the shared reader stays the default.
 
 ## Per-app port checklist
 
@@ -415,7 +450,7 @@ Porting an app is a Template Method over these steps; the pilot proves the check
 An app's port is complete only when every item holds:
 
 1. The baseline is copied first (R7), unchanged.
-2. A native rule file is registered, with R1 to R5 satisfied.
+2. A native rule file is registered, with R1 to R5 and R8 satisfied.
 3. Grafana delete entries are registered (R6) and the uids are on `ported`.
 4. Log rules are on the Loki ruler.
 5. `inhibited_by` is set wherever the runbook lists a host cause.
@@ -514,12 +549,50 @@ Order MUST be respected: no app is ported before the pilot has closed.
 
 ## Pilot amendments
 
-Pending: the pilot has not closed. When it closes, this section lists each amendment the pilot
-made to this page, the options module, the checks or the harness as a numbered line
-`N. <section or check id>: <amendment>` (or the single line `None.`), followed by one line
-`Operator confirmed: <date>, "<the operator's words>"`. A Phase 2 port MUST NOT start until that
-`Operator confirmed:` line is on the primary branch; the pilot ports build against this repo's
-working tree before it.
+Each line below turns one finding of the two pilot ports (hostmetrics and
+pg-claude-code-recorder) into an amendment of this page, the options module, the checks or the
+harness. R8 is written directly from the operator's ruling and is not a numbered line.
+
+1. C7 / R7 mechanical mapping: the metric name `wrapped:<uid>` is removed from the labels of each
+   baseline `exp_samples` entry before comparing (landed by the separate C7 case-mapping change and
+   named in the R7 bullet).
+2. C7 / R7 `keep_firing_for`: a baseline empty `exp_alerts` at `eval_time` t is matched by a native
+   empty `exp_alerts` at any t' with t <= t' <= t + `keep_firing_for` (landed by the separate C7
+   case-mapping change and named in the R7 bullet).
+3. R1 / S1 thresholds that are module options: a native rule file is a static file, so an
+   option-driven value becomes a literal in it and the module pins the option to that literal with
+   an assertion (page text under "Contract checks"; no new registration mechanism).
+4. C7 annotations: C7 compares the `title` once per rule through the static field diff
+   (`C7-FIELD-DIFF`, new negative fixture `c7-field-diff-title`) and no longer demands it in every
+   case; it compares `exp_annotations` only when the native case lists them (R7).
+5. S5 `phillipgreenii.alertContract.enable`: not an option and not added; importing
+   `flakeModules.alert-contract` is what turns the checks on (page text under "Contract checks").
+6. S1 `grafanaRuleFiles` / C6: `grafanaRuleFiles` lists only plain files; X1 guards rendered Grafana
+   rules (page text under "Contract checks").
+7. S5 which rule files a repo registers (C6, C8): a native non-port file without tests, such as the
+   R5 meta-rules, stays unregistered at repo level and X4 checks it (page text under "Contract
+   checks"); giving the meta-rules tests and `new-rules` entries is a follow-up, not an amendment.
+8. R4 / C7 / C8-NO-DATA: a rule whose baseline query ends in `or vector(0)` is exempt from the
+   absence form and the no-data case (R4; `never_empty` in the tool; new good-fixture rule
+   `good-heartbeat` and negative fixture `c7-field-diff-nodata`).
+9. Packet 14 objective (counts): not amended: the "3 no-data rules" count is in the design and the
+   phase table, which are outside this repository (the recorder has 2 rules with `noDataState:
+Alerting`).
+10. U1 / G1 stub export: `darwinModules.alert-contract-option-stubs` also declares `enable` and
+    `dashboardProviders`; the typed submodules of `logSources` and `metricsTargets` are NOT
+    exported, because they are declared by the observability stack in another repository and a
+    copy here would drift, so a test asserting their defaults declares them itself (stubs
+    evaluation test extended).
+11. Y2 Go readers: the page allows a line-by-line read where the shared reader would force a
+    `replace` on every dependent module (page text under "Cross-package rule readers"); no
+    dependency-free reader package is added here.
+12. C6 / S1 retired list: a rule retired before its app's port stays only in the delete file, with no
+    port-record entry (page text under "Port record"); no `legacy-deletes` key is added.
+
+Pending the operator: the pilot closes only when the line
+`Operator confirmed: <date>, "<the operator's words>"` is added here after the operator writes the
+confirmation. A Phase 2 port MUST NOT start until that `Operator confirmed:` line is on the primary
+branch; the pilot ports build against this repo's working tree before it.
 
 ## Spikes
 

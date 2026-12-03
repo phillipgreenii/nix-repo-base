@@ -2,6 +2,7 @@
   "ported": [
     "good-cpu-high",
     "good-silent",
+    "good-heartbeat",
     "good-log-errors",
     { "template": "good-tpl" }
   ],

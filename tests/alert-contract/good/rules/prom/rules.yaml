@@ -25,6 +25,17 @@ groups:
           summary: "Good silent summary"
           description: "Good silent: first check is the dashboard."
           runbook_id: good/silent
+      - alert: good-heartbeat
+        expr: (sum(up{job="hb"}) or vector(0)) < 1
+        for: 5m
+        labels:
+          rule_uid: good-heartbeat
+          severity: error
+        annotations:
+          title: "Good heartbeat"
+          summary: "Good heartbeat summary"
+          description: "Good heartbeat: first check is the dashboard."
+          runbook_id: good/heartbeat
       - alert: good-new
         expr: rate(good_errors_total[5m]) > 1
         for: 5m
