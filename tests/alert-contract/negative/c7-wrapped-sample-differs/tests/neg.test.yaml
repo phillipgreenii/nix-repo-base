@@ -1,0 +1,14 @@
+rule_files:
+  - ../rules.yaml
+tests:
+  - name: down fires
+    interval: 1m
+    input_series:
+      - series: up{a="b"}
+        values: "0x20"
+    promql_expr_test:
+      - expr: up == 0
+        eval_time: 10m
+        exp_samples:
+          - labels: 'up{a="c"}'
+            value: 0

@@ -13,6 +13,12 @@ tests:
         exp_samples:
           - labels: "{}"
             value: 5
+      # Mapping 1 case: the baseline sample carries the wrapped metric name.
+      - expr: avg(node_load15) > 4
+        eval_time: 15m
+        exp_samples:
+          - labels: "{}"
+            value: 5
     alert_rule_test:
       - eval_time: 5m
         alertname: good-cpu-high
@@ -28,6 +34,15 @@ tests:
               summary: "Good CPU high summary"
               description: "Good CPU high: first check is the dashboard."
               runbook_id: good/cpu-high
+  - name: load drop resolves after keep_firing_for
+    interval: 1m
+    input_series:
+      - series: node_load15{instance="a"}
+        values: "5x20 1x30"
+    alert_rule_test:
+      - eval_time: 27m
+        alertname: good-cpu-high
+        exp_alerts: []
   - name: low load is quiet
     interval: 1m
     input_series:

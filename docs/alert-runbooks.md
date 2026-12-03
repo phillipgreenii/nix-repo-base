@@ -121,7 +121,12 @@ groups:
     Grafana-only labels); Loki baseline fixtures MUST be carried over with identical log lines, and
     the harness result (firing or not) per fixture MUST equal the baseline's expectation;
     `promql_expr_test` cases on a `wrapped:<uid>` recording rule are rewritten mechanically onto
-    that rule's `expr`;
+    that rule's `expr`, and the metric name `wrapped:<uid>` is removed from the labels of each
+    baseline `exp_samples` entry before comparing (`wrapped:<uid>{a="b"}` compares as `{a="b"}`);
+    a baseline `alert_rule_test` entry at `eval_time` t with an empty `exp_alerts` is matched by a
+    native entry with the same `alertname`, identical `input_series` and an empty `exp_alerts` at an
+    `eval_time` t' with t <= t' <= t + the native rule's `keep_firing_for` (an absent
+    `keep_firing_for` counts as 0), while a non-empty `exp_alerts` keeps the identical `eval_time`;
   - a static field diff per uid between the baseline Grafana rule and the Prometheus rule: `for`,
     `keepFiringFor` to `keep_firing_for`, labels, severity, group interval, and `noDataState:
 Alerting` to an R4 form with a no-data test case;
@@ -511,8 +516,9 @@ Order MUST be respected: no app is ported before the pilot has closed.
 Pending: the pilot has not closed. When it closes, this section lists each amendment the pilot
 made to this page, the options module, the checks or the harness as a numbered line
 `N. <section or check id>: <amendment>` (or the single line `None.`), followed by one line
-`Operator confirmed: <date>, "<the operator's words>"`. A consumer repo MUST NOT relock onto this
-repo for the pilot's amendments until that `Operator confirmed:` line is on the primary branch.
+`Operator confirmed: <date>, "<the operator's words>"`. A Phase 2 port MUST NOT start until that
+`Operator confirmed:` line is on the primary branch; the pilot ports build against this repo's
+working tree before it.
 
 ## Spikes
 

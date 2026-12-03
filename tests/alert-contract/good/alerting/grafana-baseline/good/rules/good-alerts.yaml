@@ -9,6 +9,7 @@ groups:
         title: Good CPU high
         condition: C
         for: 10m
+        keepFiringFor: 5m
         noDataState: OK
         execErrState: Error
         labels:

@@ -13,6 +13,11 @@ tests:
         exp_samples:
           - labels: "{}"
             value: 5
+      - expr: wrapped:good_cpu_high
+        eval_time: 15m
+        exp_samples:
+          - labels: "wrapped:good_cpu_high{}"
+            value: 5
     alert_rule_test:
       - eval_time: 5m
         alertname: good-cpu-high
@@ -22,6 +27,15 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+  - name: load drop is quiet at once
+    interval: 1m
+    input_series:
+      - series: node_load15{instance="a"}
+        values: "5x20 1x30"
+    alert_rule_test:
+      - eval_time: 22m
+        alertname: good-cpu-high
+        exp_alerts: []
   - name: low load is quiet
     interval: 1m
     input_series:

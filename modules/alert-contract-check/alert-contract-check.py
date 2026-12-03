@@ -571,6 +571,25 @@ def alerts_equal(new_alerts, mapped):
     return True
 
 
+def strip_wrapped_name(samples, token):
+    """exp_samples with the metric name `token` removed from each label set.
+
+    A baseline `wrapped:<uid>{a="b"}` sample is the bare native expression's `{a="b"}`; every other
+    label and the value stay as they are.
+    """
+    out = []
+    for sample in samples or []:
+        if isinstance(sample, dict) and isinstance(sample.get("labels"), str):
+            labels = sample["labels"].strip()
+            if labels == token:
+                labels = "{}"
+            elif labels.startswith(token + "{"):
+                labels = labels[len(token) :]
+            sample = {**sample, "labels": labels}
+        out.append(sample)
+    return out
+
+
 def native_tests(cfg, rule):
     """Test groups visible to a native rule: the tests next to its file."""
     return [group for _, doc in promtool_tests(rule["file"]) for group in doc.get("tests") or []]
@@ -656,9 +675,13 @@ def check_cases(cfg, uid, entry, native, base, fl):
                 if art.get("alertname") != uid:
                     continue
                 mapped = mapped_alerts(art.get("exp_alerts"), uid, title)
+                # A baseline case expecting no alert at t is matched by a native empty case at any
+                # t' in [t, t + keep_firing_for]; a non-empty case keeps the identical eval_time.
+                t_base = parse_duration(art.get("eval_time")) or 0.0
+                window = 0.0 if mapped else (parse_duration(native["keep_firing_for"]) or 0.0)
                 found = any(
                     nart.get("alertname") == uid
-                    and dur_eq(nart.get("eval_time"), art.get("eval_time"))
+                    and t_base <= (parse_duration(nart.get("eval_time")) or 0.0) <= t_base + window
                     and alerts_equal(nart.get("exp_alerts"), mapped)
                     for g in peers
                     for nart in g.get("alert_rule_test") or []
@@ -675,7 +698,7 @@ def check_cases(cfg, uid, entry, native, base, fl):
                 found = any(
                     squash(npet.get("expr", "")) in wanted
                     and dur_eq(npet.get("eval_time"), pet.get("eval_time"))
-                    and canon(npet.get("exp_samples")) == canon(pet.get("exp_samples"))
+                    and canon(npet.get("exp_samples")) == canon(strip_wrapped_name(pet.get("exp_samples"), token))
                     for g in peers
                     for npet in g.get("promql_expr_test") or []
                 )
