@@ -575,9 +575,11 @@ rec {
       # Extra checker packages (for example `[ pgGoVet ]`). After golangci-lint
       # each runs `<tool> ./...` in the same offline vendor env; the first
       # non-zero exit fails the derivation. Each tool MUST set
-      # `meta.mainProgram`. The default `[ ]` adds nothing to the derivation
-      # (no step, no input), so every existing lint derivation is unchanged.
-      checkTools ? [ ],
+      # `meta.mainProgram`. The default is `[ pgGoVet ]`, so every module's lint
+      # check runs the scrape-path checker with no opt-in. `checkTools = [ ]`
+      # adds nothing (no step, no input) and is reserved for the fixture test
+      # that proves the checker's failure path.
+      checkTools ? [ pgGoVet ],
     }:
     let
       version = "0.0.0-${(import ./version.nix).mkSrcDigest src}";

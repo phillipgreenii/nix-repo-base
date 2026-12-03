@@ -1969,11 +1969,11 @@
                   gomod2nixToml = ./modules/pn/gomod2nix.toml;
                   config = ./.golangci.yml;
                 };
-                lintNoTools = goBuilders.mkGoLint {
+                lintWithVet = goBuilders.mkGoLint {
                   src = ./modules/pn;
                   gomod2nixToml = ./modules/pn/gomod2nix.toml;
                   config = ./.golangci.yml;
-                  checkTools = [ ];
+                  checkTools = [ goBuilders.pgGoVet ];
                 };
                 test = goBuilders.mkGoTest {
                   src = ./modules/pn;
@@ -1987,8 +1987,8 @@
                   "mkGoBinary doCheck = true reaches mkGoApp's derivation" = binOn.doCheck == true;
                   "mkGoBinary explicit doCheck = false keeps the default drvPath" = binOff.drvPath == bin.drvPath;
                   "mkGoLint still sets doCheck = false" = lint.doCheck == false;
-                  "mkGoLint checkTools = [ ] keeps the drvPath of a call without checkTools" =
-                    lintNoTools.drvPath == lint.drvPath;
+                  "mkGoLint without checkTools has the same drvPath as checkTools = [ pgGoVet ]" =
+                    lintWithVet.drvPath == lint.drvPath;
                   "mkGoTest still sets doCheck = false" = test.doCheck == false;
                 };
                 failed = builtins.attrNames (lib.filterAttrs (_: ok: !ok) cases);
@@ -2417,14 +2417,30 @@
                   };
                 badWithTool = pkgs.testers.testBuildFailure (lintOf "bad" [ goBuilders.pgGoVet ]);
                 badNoTool = lintOf "bad" [ ];
+                # P6: no checkTools argument at all, so the default applies.
+                badDefault = pkgs.testers.testBuildFailure (
+                  goBuilders.mkGoLint {
+                    pname = "pgovet-bad-default";
+                    inherit src;
+                    modRoot = "bad";
+                    gomod2nixToml = ./lib/tests/fixtures/pgovet/bad/gomod2nix.toml;
+                    config = ./.golangci.yml;
+                  }
+                );
                 cleanWithTool = lintOf "clean" [ goBuilders.pgGoVet ];
               in
               pkgs.runCommand "check-mkgolint-checktools"
                 {
-                  inherit badNoTool cleanWithTool badWithTool;
+                  inherit
+                    badNoTool
+                    cleanWithTool
+                    badWithTool
+                    badDefault
+                    ;
                 }
                 ''
                   grep -F 'scrapepath:' $badWithTool/testBuildFailure.log
+                  grep -F 'scrapepath:' $badDefault/testBuildFailure.log
                   touch $out
                 '';
 
