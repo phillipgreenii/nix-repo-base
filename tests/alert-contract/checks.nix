@@ -8,6 +8,18 @@
 }:
 let
   negDir = ./negative;
+  # Doc-code check: every H<n>-<NAME> code in the tool source must appear on the convention page.
+  toolSrc = ../../modules/alert-contract-check;
+  hostSleepPage = ../../docs/alert-host-sleep.md;
+  docCodesScript = ''
+    codes=$(cat "$TOOL_SRC"/*.py | grep -oE 'H[0-9]-[A-Z-]+' | sort -u)
+    [ -n "$codes" ] || { echo "no H-codes found in the tool source" >&2; exit 2; }
+    rc=0
+    for c in $codes; do
+      grep -qF -- "$c" "$PAGE" || { echo "code $c is missing from the page" >&2; rc=1; }
+    done
+    exit $rc
+  '';
   runNegative =
     {
       name,
@@ -233,6 +245,23 @@ in
         alert-contract-check log-rules --self-test
         touch $out
       '';
+  alert-host-sleep-doc-codes = pkgs.runCommand "alert-host-sleep-doc-codes" { } ''
+    export TOOL_SRC=${toolSrc} PAGE=${hostSleepPage}
+    bash ${pkgs.writeText "doc-codes.sh" docCodesScript}
+    touch $out
+  '';
+  # Negative control: a copy of the page with one code removed must fail the doc-codes logic.
+  alert-host-sleep-doc-codes-negative = pkgs.runCommand "alert-host-sleep-doc-codes-negative" { } ''
+    export TOOL_SRC=${toolSrc}
+    export PAGE=$TMPDIR/page.md
+    sed 's/H6-NO-BRIDGE//g' ${hostSleepPage} > "$PAGE"
+    if cmp -s ${hostSleepPage} "$PAGE"; then echo "mutation did not change the page" >&2; exit 1; fi
+    if bash ${pkgs.writeText "doc-codes.sh" docCodesScript} 2> err; then
+      echo "doc-codes accepted a page missing H6-NO-BRIDGE" >&2; exit 1
+    fi
+    grep -q 'H6-NO-BRIDGE is missing' err || { cat err >&2; exit 1; }
+    touch $out
+  '';
   alert-contract-stubs-eval =
     assert stubsEval.config.phillipgreenii.observability.runbookBaseUrl == "http://runbooks.example";
     assert builtins.length stubsEval.config.phillipgreenii.observability.alertRuleFiles == 1;

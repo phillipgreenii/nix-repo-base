@@ -209,7 +209,7 @@ was seen on 2026-12-01.
 The checks are subcommands of `alert-contract-check`, in the existing tool and package. Each takes
 `--config <json> [--root <dir>]`. The repo config uses the alert-contract key names:
 `grafanaRuleFiles`, `prometheusRuleFiles` and `lokiRuleFiles`, plus `testRoots`, `monotonicAges`,
-`causes`, `counterReplacements` and `waiverCeiling`. `sleep` runs H1 to H8 together; `x6` takes the
+`causes`, `counterReplacements` and `waiverCeiling`. `sleep` runs H1 to H8 (H1-H8) together; H2-H4 share one engine; `x6` takes the
 machine config. `--suggest --config <json>` prints the shape-inferred class per uid.
 
 | Id  | Rejects                                                                                                                                                                                                                                                                                                                                                         | Codes                                                        | Runs in                    |
