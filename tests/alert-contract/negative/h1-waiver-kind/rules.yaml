@@ -1,0 +1,25 @@
+groups:
+  - name: g
+    rules:
+      - uid: neg-waiver-kind
+        title: t
+        for: 5m
+        noDataState: OK
+        annotations:
+          {
+            sleep_class: staleness,
+            sleep_waive: "H3 pre-existing: rules.yaml:1",
+            summary: s,
+          }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model: { expr: "max(pg_x_age_seconds)" },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model:
+                { conditions: [{ evaluator: { type: gt, params: [900] } }] },
+            }

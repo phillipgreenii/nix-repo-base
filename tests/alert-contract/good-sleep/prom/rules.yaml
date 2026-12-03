@@ -1,0 +1,69 @@
+# The expressions of ../grafana.yaml as native Prometheus rules (refId A folded with the refId C threshold),
+# so promtool checks every expression of the good fixture (the C1 obligation) and H1-H5 run over the
+# native reader as well.
+groups:
+  - name: good-sleep
+    interval: 1m
+    rules:
+      - alert: good-consumer-stuck
+        expr: '(max by (consumer, query) (pg_connector_github_consumer_oldest_unacked_age_seconds{consumer!~"pg-desk-freshness-.+"}) and on() (sum_over_time(up{job="prometheus"}[5m]) >= 8) unless on() (max_over_time(pg_router_producer_load_backoff[10m]) > 0)) > 900'
+        for: 5m
+        labels: { rule_uid: good-consumer-stuck, severity: warning }
+        annotations: { sleep_class: staleness, summary: s }
+      - alert: good-keep-awake
+        expr: '(((sum(max_over_time(pg_keep_awake_leases_live[30m] offset 3m)) > 0 unless on() (pg_keep_awake_keeper_up == 1)) and on() (sum_over_time(up{job="prometheus"}[5m]) >= 8)) or vector(0)) > 0'
+        for: 5m
+        labels: { rule_uid: good-keep-awake, severity: warning }
+        annotations: { sleep_class: staleness, summary: s }
+      - alert: good-daemon-down
+        expr: '((min(up{job="pg-claude-code-recorder"}) or vector(0)) + on() ((vector(1) unless on() (sum_over_time(up{job="prometheus"}[5m]) >= 8)) or vector(0)) + on() (max(pg_router_resource_level{resource="router"} == 1) or vector(0))) < 1'
+        for: 5m
+        labels: { rule_uid: good-daemon-down, severity: warning }
+        annotations: { sleep_class: staleness, summary: s }
+      - alert: good-janitor-stale
+        expr: '(((time() - max(last_over_time(ccpool_janitor_last_success_timestamp_seconds[7d]) or last_over_time(ccpool_janitor_role_last_success_timestamp_seconds[7d]))) > 1800) and on() (sum_over_time(up{job="prometheus"}[1h]) >= 60)) > 0'
+        for: 1h
+        labels: { rule_uid: good-janitor-stale, severity: warning }
+        annotations: { sleep_class: staleness, summary: s }
+      - alert: good-settle-failing
+        expr: '((sum(increase(pg_connector_github_change_settle{result!="settled"}[30m])) / sum(increase(pg_connector_github_change_settle[30m]))) and on() (sum(increase(pg_connector_github_change_settle{result!="settled"}[30m])) >= 3) and on() (min_over_time((sum(sum_over_time(up{job="prometheus"}[5m])) or vector(0))[30m:1m]) >= 8)) > 0.2'
+        for: 10m
+        labels: { rule_uid: good-settle-failing, severity: warning }
+        annotations: { sleep_class: rate, summary: s }
+      - alert: good-hydrate-dead-man
+        expr: '((sum(increase(pg_router_throughput_total{role="pr-change"}[1h])) > 0) unless on() (sum(increase(pg_desk_hydrations_total{type="pr"}[1h])) > 0) unless on() (max(count_over_time(pg_desk_hydrations_total{type="pr"}[1h])) < 50) unless on() (pg_router_resource_level{resource="router"} == 1)) > 0'
+        for: 15m
+        labels: { rule_uid: good-hydrate-dead-man, severity: warning }
+        annotations: { sleep_class: rate, summary: s }
+      - alert: good-tips-stale
+        expr: '(time() - max by (repo) (max_over_time(pg_repo_runner_tips_last_run_timestamp_seconds[1d])) unless on(repo) label_replace(sum by (role) (increase(pg_router_requirement_blocked_seconds_total{role=~"repo-tip-source-.+"}[30m])) > 0, "repo", "$1", "role", "repo-tip-source-(.+)") unless on() (max_over_time(pg_router_producer_load_backoff[10m]) > 0) and on() (min_over_time((sum(sum_over_time(up{job="prometheus"}[5m])) or vector(0))[30m:1m]) >= 8)) > 1800'
+        for: 5m
+        labels: { rule_uid: good-tips-stale, severity: warning }
+        annotations: { sleep_class: staleness, summary: s }
+      - alert: good-subquery-bridged
+        expr: "max_over_time((sum(pg_example_in_flight))[30m:1m]) > 0"
+        for: 5m
+        labels: { rule_uid: good-subquery-bridged, severity: warning }
+        annotations: { sleep_class: persistent, summary: s }
+      - alert: good-last-over-time
+        expr: "max(last_over_time(pg_example_gauge[30m])) > 0"
+        for: 5m
+        labels: { rule_uid: good-last-over-time, severity: warning }
+        annotations: { sleep_class: persistent, summary: s }
+      - alert: good-keep-firing
+        expr: "max(pg_example_state) > 0"
+        for: 5m
+        keep_firing_for: 15m
+        labels: { rule_uid: good-keep-firing, severity: warning }
+        annotations: { sleep_class: persistent, summary: s }
+      - alert: good-startup-recovery
+        expr: "(max(pg_task_focus_startup_recovery) and on() ((time() - pg_task_focus_start_timestamp_seconds) < 3600)) > 0"
+        for: 0s
+        labels: { rule_uid: good-startup-recovery, severity: warning }
+        annotations: { sleep_class: event, summary: s }
+      - alert: good-battery-low
+        expr: "(min(host_battery_charge_percent) and on() (max(host_battery_on_ac) == 0)) < 30"
+        for: 2m
+        keep_firing_for: 15m
+        labels: { rule_uid: good-battery-low, severity: warning }
+        annotations: { sleep_class: persistent, summary: s }

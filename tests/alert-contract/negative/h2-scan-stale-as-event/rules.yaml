@@ -1,0 +1,23 @@
+groups:
+  - name: g
+    rules:
+      - uid: neg-scan-stale
+        title: t
+        for: 5m
+        noDataState: OK
+        annotations: { sleep_class: event, summary: s }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model:
+                {
+                  expr: "time() - max(pg_scan_last_success_timestamp_seconds)",
+                },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model:
+                { conditions: [{ evaluator: { type: gt, params: [900] } }] },
+            }

@@ -56,6 +56,22 @@ let
     "x2"
     "x3"
     "x5"
+    "h1"
+    "h2"
+    "h3"
+    "h4"
+    "h5"
+    "x6"
+  ];
+  # The gated rules of good-sleep/grafana.yaml, each with its gate removed in negative/h3-ungated.
+  ungatedUids = map (n: "ungated-${n}") [
+    "consumer-stuck"
+    "keep-awake"
+    "daemon-down"
+    "janitor-stale"
+    "settle-failing"
+    "hydrate-dead-man"
+    "tips-stale"
   ];
 
   evalWith =
@@ -98,6 +114,37 @@ in
     patterns = [ "log-rules-*" ];
     runner = ''alert-contract-check log-rules "$d/rules.yaml" "$d/fixtures" 2>&1 >/dev/null'';
   };
+  # Every gated good rule, with its gate removed, fails H3-NO-GATE (one line per uid).
+  alert-contract-negative-h3-ungated =
+    pkgs.runCommand "alert-contract-negative-h3-ungated" { nativeBuildInputs = [ tool ]; }
+      ''
+        d=${negDir}/h3-ungated
+        set +e
+        err=$(alert-contract-check h3 --config "$d/config.json" --root "$d" 2>&1 >/dev/null)
+        set -e
+        for uid in ${lib.concatStringsSep " " ungatedUids}; do
+          printf '%s\n' "$err" | grep -q "^H3-NO-GATE $uid:" || {
+            echo "no H3-NO-GATE line for $uid:" >&2
+            printf '%s\n' "$err" >&2
+            exit 1
+          }
+        done
+        touch $out
+      '';
+  # The good host-sleep fixture: one rule per accepted gate form passes H1-H5 (Grafana and native
+  # readers), promtool accepts every expression (C1), and the parser case table holds.
+  alert-contract-good-sleep =
+    pkgs.runCommand "alert-contract-good-sleep" { nativeBuildInputs = [ tool ]; }
+      ''
+        cd ${./good-sleep}
+        for id in h1 h2 h3 h4 h5; do
+          alert-contract-check $id --config config-grafana.json --root .
+          alert-contract-check $id --config config-prom.json --root .
+        done
+        alert-contract-check c1 --config config-prom.json --root .
+        alert-contract-check promql-cases cases.json
+        touch $out
+      '';
   # The harness's own mutant self-test (every shape, each with a mutant).
   alert-contract-log-rules-self-test =
     pkgs.runCommand "alert-contract-log-rules-self-test" { nativeBuildInputs = [ tool ]; }

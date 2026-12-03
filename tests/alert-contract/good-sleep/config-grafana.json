@@ -1,0 +1,4 @@
+{
+  "grafanaRuleFiles": ["grafana.yaml"],
+  "waiverCeiling": 0
+}

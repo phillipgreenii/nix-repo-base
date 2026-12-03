@@ -1,0 +1,19 @@
+groups:
+  - name: g
+    rules:
+      - uid: neg-missing
+        title: t
+        for: 5m
+        noDataState: OK
+        annotations: { summary: s }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model: { expr: "max(pg_x)" },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model: { conditions: [{ evaluator: { type: gt, params: [0] } }] },
+            }

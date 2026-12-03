@@ -1,0 +1,23 @@
+groups:
+  - name: g
+    rules:
+      - uid: neg-presence
+        title: t
+        for: 5m
+        noDataState: OK
+        annotations: { sleep_class: staleness, summary: s }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model:
+                {
+                  expr: "max(pg_x_age_seconds) and on() (host_user_presence_state == 1)",
+                },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model:
+                { conditions: [{ evaluator: { type: gt, params: [900] } }] },
+            }

@@ -1,0 +1,23 @@
+groups:
+  - name: g
+    rules:
+      # The full-wake comparison the five pg-router rules carried before they were gated on the self-scrape.
+      - uid: neg-full-wake
+        title: t
+        for: 5m
+        noDataState: OK
+        annotations: { sleep_class: staleness, summary: s }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model:
+                {
+                  expr: '(pg_router_liveness < 1 or up{job="pg-router"} == 0) and on() ((host_power_last_wake_timestamp_seconds{kind="full"} > on() host_power_last_sleep_timestamp_seconds) or (host_power_last_wake_timestamp_seconds{kind="full"} unless on() host_power_last_sleep_timestamp_seconds))',
+                },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model: { conditions: [{ evaluator: { type: gt, params: [0] } }] },
+            }

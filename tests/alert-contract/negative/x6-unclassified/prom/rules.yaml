@@ -1,0 +1,8 @@
+groups:
+  - name: g
+    rules:
+      - alert: neg-unclassified
+        expr: max(pg_x) > 0
+        for: 5m
+        labels: { rule_uid: neg-unclassified, severity: warning }
+        annotations: { summary: s }

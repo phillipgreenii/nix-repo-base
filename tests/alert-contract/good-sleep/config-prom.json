@@ -1,0 +1,4 @@
+{
+  "prometheusRuleFiles": ["prom/rules.yaml"],
+  "waiverCeiling": 0
+}

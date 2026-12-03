@@ -4,7 +4,9 @@
     alert-contract-check log-rules <rules.yaml> <fixtures-dir>
     alert-contract-check log-rules --self-test
 
-<id> is one of c1 .. c8, x1, x2, x3, x5. Exit 0 pass (nothing printed), 1 at least one failure,
+    alert-contract-check promql-cases <cases.json>
+
+<id> is one of c1 .. c8, h1 .. h5, x1, x2, x3, x5, x6. Exit 0 pass (nothing printed), 1 at least one failure,
 2 usage error, unreadable input or a missing tool. Every failure is one stderr line
 "<CODE> <subject>: <detail>". The contract is docs/alert-runbooks.md.
 """
@@ -24,6 +26,10 @@ try:
 except ImportError:  # pragma: no cover
     print("alert-contract-check: python yaml module is missing", file=sys.stderr)
     sys.exit(2)
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import promql  # noqa: E402  (installed beside this script)
+import sleep_rules as sl  # noqa: E402
 
 UID_RE = re.compile(r"^[a-z0-9-]{1,40}$")
 INHIBITED_RE = re.compile(r"^[a-z0-9-]+(,[a-z0-9-]+)*$")
@@ -155,6 +161,8 @@ class Config:
         self.loki_files = reslist("lokiRuleFiles")
         self.grafana_files = reslist("grafanaRuleFiles")
         self.grafana_delete_files = reslist("grafanaDeleteFiles")
+        self.monotonic_ages = list(raw.get("monotonicAges") or [])
+        self.waiver_ceiling = int(raw.get("waiverCeiling") or 0)
         self.runbook_dirs = {k: res(v) for k, v in (raw.get("runbookDirs") or {}).items()}
         self.port_record = res(raw.get("portRecord"))
         self.baseline_dir = res(raw.get("baselineDir"))
@@ -1108,6 +1116,8 @@ def machine_config(path, root):
 
 
 def check_x(check_id, path, root, fl):
+    if check_id == "x6":
+        return check_x6(path, root, fl)
     mc = machine_config(path, root)
     rules = machine_rules(mc["prom"]) + machine_rules(mc["loki"])
     if check_id == "x1":
@@ -1149,9 +1159,272 @@ def grafana_rule_uids_of(path):
     ]
 
 
+# ---------------------------------------------------------------- host-sleep checks H1-H5, X6
+
+BEAD_ID_RE = re.compile(r"\bpg2-[a-z0-9]+(?:\.[0-9]+)*\b")
+WAIVER_RE = re.compile(r"^(?P<check>[A-Z][0-9]) (?P<kind>[a-z-]+): (?P<file>[^\s:]+):(?P<line>[0-9]+)$")
+OP_OF_EVALUATOR = {"gt": ">", "lt": "<"}
+
+
+def sleep_extras(rule, monotonic_ages):
+    rule["for_seconds"] = parse_duration(rule.get("for")) or 0.0
+    rule["monotonic_ages"] = monotonic_ages
+    return rule
+
+
+def prom_sleep_rules(path, engine, monotonic_ages):
+    out = []
+    for rule in rules_of(path, engine, None):
+        rule["keepFiringFor"] = rule["keep_firing_for"]
+        rule["no_data_state"] = None
+        rule["datasource"] = "loki" if engine == "loki" else "prometheus"
+        rule["exprs"] = [] if engine == "loki" else [rule["expr"]]
+        out.append(sleep_extras(rule, monotonic_ages))
+    return out
+
+
+def grafana_rules_of(path, monotonic_ages=()):
+    """Grafana-managed rules with the fields of rules_of, the value folded as `(<A>) <op> <param>`."""
+    out = []
+    for group in load_yaml(path).get("groups") or []:
+        for rule in group.get("rules") or []:
+            if "uid" not in rule:
+                continue
+            data = rule.get("data") or []
+            by_ref = {d.get("refId"): d for d in data}
+            queries = [d for d in data if d.get("datasourceUid") != "__expr__"]
+            first = by_ref.get("A") or (queries[0] if queries else {})
+            value = str((first.get("model") or {}).get("expr", ""))
+            cond = (((by_ref.get("C") or {}).get("model") or {}).get("conditions") or [{}])[0].get("evaluator") or {}
+            op = OP_OF_EVALUATOR.get(cond.get("type"))
+            folded = f"({value}) {op} {cond['params'][0]}" if op and cond.get("params") else value
+            ds = "loki" if first.get("datasourceUid") == "loki" else "prometheus"
+            exprs = [] if ds == "loki" else [folded]
+            for query in queries:
+                if query is not first and query.get("datasourceUid") != "loki":
+                    exprs.append(str((query.get("model") or {}).get("expr", "")))
+            out.append(
+                sleep_extras(
+                    {
+                        "alert": rule["uid"],
+                        "uid": rule["uid"],
+                        "title": rule.get("title"),
+                        "file": path,
+                        "engine": "grafana",
+                        "template": None,
+                        "group": group.get("name"),
+                        "interval": group.get("interval"),
+                        "labels": rule.get("labels") or {},
+                        "annotations": rule.get("annotations") or {},
+                        "expr": folded,
+                        "for": rule.get("for"),
+                        "keep_firing_for": rule.get("keepFiringFor"),
+                        "keepFiringFor": rule.get("keepFiringFor"),
+                        "no_data_state": rule.get("noDataState"),
+                        "datasource": ds,
+                        "exprs": exprs,
+                    },
+                    list(monotonic_ages),
+                )
+            )
+    return out
+
+
+def sleep_rules_of(cfg):
+    rules = []
+    for path in cfg.grafana_files:
+        rules.extend(grafana_rules_of(path, cfg.monotonic_ages))
+    for engine, files in (("prometheus", cfg.prom_files), ("loki", cfg.loki_files)):
+        for path in files:
+            rules.extend(prom_sleep_rules(path, engine, cfg.monotonic_ages))
+    return rules
+
+
+def parse_expr(text):
+    try:
+        return promql.parse(text)
+    except promql.PromqlSyntax as err:
+        raise Usage(f"PromQL syntax error: {err}: {text}") from err
+
+
+def declared_class(rule):
+    return rule["annotations"].get("sleep_class")
+
+
+def waiver_of(rule):
+    """(check, kind) of a well-formed waiver, None when absent or malformed."""
+    text = rule["annotations"].get("sleep_waive")
+    if text is None or BEAD_ID_RE.search(str(text)):
+        return None
+    match = WAIVER_RE.match(str(text).strip())
+    if not match or match["check"] not in sl.WAIVER_CHECKS or match["kind"] not in sl.WAIVER_KINDS:
+        return None
+    return match["check"], match["kind"]
+
+
+def waived(rule, check):
+    got = waiver_of(rule)
+    return got is not None and got[0] == check
+
+
+def checked(rule):
+    """The rule is a Prometheus-datasource rule with a valid class: the engine of H2-H4 applies."""
+    return rule["datasource"] == "prometheus" and declared_class(rule) in sl.CLASSES
+
+
+def h2_problems(rule):
+    allowed, rows = sl.shape_classes(parse_expr(rule["expr"]), rule)
+    cls = declared_class(rule)
+    if cls in allowed:
+        return []
+    detail = f"class {cls!r} does not fit the value path ({', '.join(rows)}): allowed {', '.join(sorted(allowed))}"
+    return [("H2-CLASS", detail)]
+
+
+def gated_report(rule):
+    root = parse_expr(rule["expr"])
+    return root, sl.arm_report(root)
+
+
+def h3_problems(rule):
+    if not checked(rule) or declared_class(rule) not in ("staleness", "rate"):
+        return []
+    _, arms = gated_report(rule)
+    for arm, gates, constant in arms:
+        if not constant and not gates:
+            return [("H3-NO-GATE", "an `or` arm has no accepted awake gate on its and/unless spine (a host-load gate does not count)")]
+    emptiable = not any(constant for _, _, constant in arms) and not any(
+        g.get("additive") for _, gates, _ in arms for g in gates
+    )
+    if rule.get("no_data_state") == "Alerting" and emptiable:
+        return [("H3-NODATA", "a gated rule with noDataState: Alerting fires when the gate empties the result")]
+    return []
+
+
+def h4_problems(rule):
+    if not checked(rule) or declared_class(rule) not in ("staleness", "rate"):
+        return []
+    root, arms = gated_report(rule)
+    e_seconds = sl.largest_window(root)
+    for _, gates, constant in arms:
+        if constant or not gates:
+            continue
+        problems = [sl.gate_problem(g, rule["for_seconds"], e_seconds) for g in gates]
+        if all(problems):
+            return [problems[0]]
+    return []
+
+
+def h5_problems(rule):
+    out = []
+    for text in rule["exprs"]:
+        for form in sl.rejected_forms(parse_expr(text)):
+            out.append(("H5-REJECTED-GATE", f"rejected gate form: {form}"))
+    return out
+
+
+def sleep_h1(rules, fl, ceiling, stale):
+    count = 0
+    for rule in rules:
+        uid, ann = rule["uid"], rule["annotations"]
+        cls = declared_class(rule)
+        if not cls:
+            fl.add("H1-MISSING", uid, f"annotation sleep_class is missing in {rule['file']}")
+        elif cls not in sl.CLASSES:
+            fl.add("H1-VALUE", uid, f"sleep_class {cls!r} is not one of {', '.join(sl.CLASSES)}")
+        if "sleep_waive" in ann:
+            count += 1
+            got = waiver_of(rule)
+            if got is None:
+                fl.add(
+                    "H1-WAIVER",
+                    uid,
+                    f"sleep_waive {ann['sleep_waive']!r} is not '<{'|'.join(sl.WAIVER_CHECKS)}> <{'|'.join(sl.WAIVER_KINDS)}>: <path>:<line>'",
+                )
+            elif stale and checked(rule):
+                problems = {"H2": h2_problems, "H3": h3_problems, "H4": h4_problems}.get(got[0])
+                if problems is not None and not problems(rule):
+                    fl.add("H1-STALE-WAIVER", uid, f"{got[0]} passes without the waiver")
+    if ceiling is not None and count > ceiling:
+        fl.add("H1-CEILING", "waivers", f"{count} waivers exceed the ceiling {ceiling}")
+
+
+def run_per_rule(rules, fl, check, problems):
+    for rule in rules:
+        if waived(rule, check):
+            continue
+        for code, detail in problems(rule):
+            fl.add(code, rule["uid"], detail)
+
+
+def check_h1(cfg, fl):
+    sleep_h1(sleep_rules_of(cfg), fl, cfg.waiver_ceiling, True)
+
+
+def check_h2(cfg, fl):
+    run_per_rule([r for r in sleep_rules_of(cfg) if checked(r)], fl, "H2", h2_problems)
+
+
+def check_h3(cfg, fl):
+    run_per_rule(sleep_rules_of(cfg), fl, "H3", h3_problems)
+
+
+def check_h4(cfg, fl):
+    run_per_rule(sleep_rules_of(cfg), fl, "H4", h4_problems)
+
+
+def check_h5(cfg, fl):
+    for rule in sleep_rules_of(cfg):
+        for code, detail in h5_problems(rule):
+            fl.add(code, rule["uid"], detail)
+
+
+def check_x6(path, root, fl):
+    mc = machine_config(path, root)
+    rules = []
+    for directory, engine in ((mc["prom"], "rendered"), (mc["loki"], "loki")):
+        if directory and os.path.isdir(directory):
+            for base, _, names in os.walk(directory):
+                for name in sorted(names):
+                    if name.endswith((".yaml", ".yml")):
+                        rules.extend(prom_sleep_rules(os.path.join(base, name), engine, []))
+    for file in mc["grafana"]:
+        rules.extend(grafana_rules_of(file))
+    sleep_h1(rules, fl, None, False)
+    run_per_rule(rules, fl, "H3", h3_problems)
+    for rule in rules:
+        for code, detail in h5_problems(rule):
+            fl.add(code, rule["uid"], detail)
+
+
+def value_names(text):
+    return sorted({promql.sel_name(n) for n, _ in promql.value_nodes(promql.parse(text)) if n.kind == "sel"} - {None})
+
+
+def cmd_promql_cases(path, fl):
+    """Parser case table: [{name, expr, value: [metric names on the value path]} | {name, expr, syntaxError: true}]."""
+    for case in load_json(path):
+        name = case["name"]
+        try:
+            got = value_names(case["expr"])
+        except promql.PromqlSyntax as err:
+            if not case.get("syntaxError"):
+                fl.add("PARSER-CASE", name, f"unexpected syntax error: {err}")
+            continue
+        if case.get("syntaxError"):
+            fl.add("PARSER-CASE", name, "a syntax error was expected")
+        elif got != sorted(case["value"]):
+            fl.add("PARSER-CASE", name, f"value path reads {got}, want {sorted(case['value'])}")
+
+
 # ---------------------------------------------------------------- main
 
 CHECKS = {
+    "h1": check_h1,
+    "h2": check_h2,
+    "h3": check_h3,
+    "h4": check_h4,
+    "h5": check_h5,
     "c1": check_c1,
     "c2": check_c2,
     "c3": check_c3,
@@ -1161,9 +1434,10 @@ CHECKS = {
     "c7": check_c7,
     "c8": check_c8,
 }
-X_IDS = ("x1", "x2", "x3", "x5")
+X_IDS = ("x1", "x2", "x3", "x5", "x6")
 USAGE = (
-    "usage: alert-contract-check <c1..c8|x1|x2|x3|x5> --config <file> [--root <dir>]\n"
+    "usage: alert-contract-check <c1..c8|h1..h5|x1|x2|x3|x5|x6> --config <file> [--root <dir>]\n"
+    "       alert-contract-check promql-cases <cases.json>\n"
     "       alert-contract-check log-rules <rules.yaml> <fixtures-dir>\n"
     "       alert-contract-check log-rules --self-test"
 )
@@ -1181,6 +1455,11 @@ def main(argv):
             cmd_log_rules(rest, fl)
         else:
             raise Usage(USAGE)
+        return fl.emit()
+    if check_id == "promql-cases":
+        if len(rest) != 1:
+            raise Usage(USAGE)
+        cmd_promql_cases(rest[0], fl)
         return fl.emit()
     if check_id not in CHECKS and check_id not in X_IDS:
         raise Usage(USAGE)

@@ -1,0 +1,20 @@
+groups:
+  - name: g
+    rules:
+      - uid: neg-surface-stuck
+        title: t
+        for: 5m
+        noDataState: OK
+        annotations: { sleep_class: event, summary: s }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model: { expr: "max(pg_surface_oldest_unacked_age_seconds)" },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model:
+                { conditions: [{ evaluator: { type: gt, params: [900] } }] },
+            }

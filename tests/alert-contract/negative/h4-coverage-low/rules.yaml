@@ -1,0 +1,23 @@
+groups:
+  - name: g
+    rules:
+      # GC floor 10 of a 1h window: 0.4 x 3600 / 30 = 48 is the lowest accepted floor.
+      - uid: neg-coverage-low
+        title: t
+        for: 15m
+        noDataState: OK
+        annotations: { sleep_class: rate, summary: s }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model:
+                {
+                  expr: "(sum(increase(pg_x_total[1h])) > 0) unless on() (max(count_over_time(pg_x_total[1h])) < 10)",
+                },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model: { conditions: [{ evaluator: { type: gt, params: [0] } }] },
+            }

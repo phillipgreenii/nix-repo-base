@@ -1,0 +1,23 @@
+groups:
+  - name: g
+    rules:
+      # A or B and on() (G5) parses as A or (B and on() (G5)): the first arm is not gated.
+      - uid: neg-or-precedence
+        title: t
+        for: 5m
+        noDataState: OK
+        annotations: { sleep_class: staleness, summary: s }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model:
+                {
+                  expr: 'max(pg_x_age_seconds) > 900 or max(pg_y_age_seconds) > 900 and on() (sum_over_time(up{job="prometheus"}[5m]) >= 8)',
+                },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model: { conditions: [{ evaluator: { type: gt, params: [0] } }] },
+            }

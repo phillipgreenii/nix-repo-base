@@ -1,0 +1,141 @@
+# Each gated rule of tests/alert-contract/good-sleep/grafana.yaml with its gate removed; every uid must
+# fail H3-NO-GATE (checked per uid by alert-contract-negative-h3-ungated).
+groups:
+  - name: g
+    rules:
+      - uid: ungated-consumer-stuck
+        title: t
+        for: 5m
+        noDataState: OK
+        annotations: { sleep_class: staleness, summary: s }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model:
+                {
+                  expr: 'max by (consumer, query) (pg_connector_github_consumer_oldest_unacked_age_seconds{consumer!~"pg-desk-freshness-.+"}) unless on() (max_over_time(pg_router_producer_load_backoff[10m]) > 0)',
+                },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model:
+                { conditions: [{ evaluator: { type: gt, params: [900] } }] },
+            }
+      - uid: ungated-keep-awake
+        title: t
+        for: 5m
+        noDataState: OK
+        annotations: { sleep_class: staleness, summary: s }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model:
+                {
+                  expr: "(sum(max_over_time(pg_keep_awake_leases_live[30m] offset 3m)) > 0 unless on() (pg_keep_awake_keeper_up == 1)) or vector(0)",
+                },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model: { conditions: [{ evaluator: { type: gt, params: [0] } }] },
+            }
+      - uid: ungated-daemon-down
+        title: t
+        for: 5m
+        noDataState: OK
+        annotations: { sleep_class: staleness, summary: s }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model:
+                {
+                  expr: '(min(up{job="pg-claude-code-recorder"}) or vector(0)) + on() (max(pg_router_resource_level{resource="router"} == 1) or vector(0))',
+                },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model: { conditions: [{ evaluator: { type: lt, params: [1] } }] },
+            }
+      - uid: ungated-janitor-stale
+        title: t
+        for: 1h
+        noDataState: OK
+        annotations: { sleep_class: staleness, summary: s }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model:
+                {
+                  expr: "(time() - max(last_over_time(ccpool_janitor_last_success_timestamp_seconds[7d]) or last_over_time(ccpool_janitor_role_last_success_timestamp_seconds[7d]))) > 1800",
+                },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model: { conditions: [{ evaluator: { type: gt, params: [0] } }] },
+            }
+      - uid: ungated-settle-failing
+        title: t
+        for: 10m
+        noDataState: OK
+        annotations: { sleep_class: rate, summary: s }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model:
+                {
+                  expr: '(sum(increase(pg_connector_github_change_settle{result!="settled"}[30m])) / sum(increase(pg_connector_github_change_settle[30m]))) and on() (sum(increase(pg_connector_github_change_settle{result!="settled"}[30m])) >= 3)',
+                },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model:
+                { conditions: [{ evaluator: { type: gt, params: [0.2] } }] },
+            }
+      - uid: ungated-hydrate-dead-man
+        title: t
+        for: 15m
+        noDataState: OK
+        annotations: { sleep_class: rate, summary: s }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model:
+                {
+                  expr: '(sum(increase(pg_router_throughput_total{role="pr-change"}[1h])) > 0) unless on() (sum(increase(pg_desk_hydrations_total{type="pr"}[1h])) > 0) unless on() (pg_router_resource_level{resource="router"} == 1)',
+                },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model: { conditions: [{ evaluator: { type: gt, params: [0] } }] },
+            }
+      - uid: ungated-tips-stale
+        title: t
+        for: 5m
+        noDataState: OK
+        annotations: { sleep_class: staleness, summary: s }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model:
+                {
+                  expr: 'time() - max by (repo) (max_over_time(pg_repo_runner_tips_last_run_timestamp_seconds[1d])) unless on(repo) label_replace(sum by (role) (increase(pg_router_requirement_blocked_seconds_total{role=~"repo-tip-source-.+"}[30m])) > 0, "repo", "$1", "role", "repo-tip-source-(.+)") unless on() (max_over_time(pg_router_producer_load_backoff[10m]) > 0)',
+                },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model:
+                { conditions: [{ evaluator: { type: gt, params: [1800] } }] },
+            }

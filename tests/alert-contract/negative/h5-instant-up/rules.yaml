@@ -1,0 +1,23 @@
+groups:
+  - name: g
+    rules:
+      - uid: neg-instant-up
+        title: t
+        for: 2m
+        noDataState: OK
+        annotations: { sleep_class: persistent, summary: s }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model:
+                {
+                  expr: 'min(host_battery_charge_percent) and on() (max(host_battery_on_ac) == 0) and on() (up{job="prometheus"} == 1)',
+                },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model:
+                { conditions: [{ evaluator: { type: lt, params: [30] } }] },
+            }

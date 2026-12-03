@@ -1,0 +1,73 @@
+[
+  {
+    "name": "or-binds-looser-than-and",
+    "expr": "a or b and c",
+    "value": ["a", "b"]
+  },
+  { "name": "and-then-or", "expr": "a and b or c", "value": ["a", "c"] },
+  {
+    "name": "unless-right-is-a-filter",
+    "expr": "a unless on() b",
+    "value": ["a"]
+  },
+  {
+    "name": "arithmetic-both-operands",
+    "expr": "a + b * c",
+    "value": ["a", "b", "c"]
+  },
+  { "name": "comparison-bool", "expr": "a > bool 1 and b", "value": ["a"] },
+  {
+    "name": "group-left",
+    "expr": "a * on(x) group_left(y) b and c",
+    "value": ["a", "b"]
+  },
+  {
+    "name": "group-right",
+    "expr": "a / ignoring(x) group_right b",
+    "value": ["a", "b"]
+  },
+  {
+    "name": "subquery",
+    "expr": "max_over_time((sum(m))[30m:1m]) and n",
+    "value": ["m"]
+  },
+  {
+    "name": "subquery-default-step",
+    "expr": "max_over_time(m[30m:])",
+    "value": ["m"]
+  },
+  { "name": "offset", "expr": "sum(m offset 5m) and n", "value": ["m"] },
+  { "name": "at-modifier", "expr": "m @ 1000 unless n", "value": ["m"] },
+  {
+    "name": "string-escape",
+    "expr": "m{l=\"a\\\"b\"} and k{l='x'}",
+    "value": ["m"]
+  },
+  {
+    "name": "aggregation-by-before",
+    "expr": "sum by (a) (m) and on() n",
+    "value": ["m"]
+  },
+  {
+    "name": "aggregation-by-after",
+    "expr": "sum(m) by (a) and on() n",
+    "value": ["m"]
+  },
+  { "name": "power-right-assoc", "expr": "2 ^ 3 ^ 2", "value": [] },
+  { "name": "unary-minus", "expr": "-m or n", "value": ["m", "n"] },
+  { "name": "time-minus", "expr": "time() - m > 5", "value": ["m"] },
+  {
+    "name": "function-with-strings",
+    "expr": "label_replace(m, \"a\", \"$1\", \"b\", \"(.*)\") unless n",
+    "value": ["m"]
+  },
+  {
+    "name": "name-matcher-only",
+    "expr": "{__name__=\"m\"} and n",
+    "value": ["m"]
+  },
+  { "name": "dangling-operator", "expr": "a and", "syntaxError": true },
+  { "name": "unclosed-call", "expr": "sum(", "syntaxError": true },
+  { "name": "matcher-without-value", "expr": "m{l=}", "syntaxError": true },
+  { "name": "two-operands", "expr": "a b", "syntaxError": true }
+]

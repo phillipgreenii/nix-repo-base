@@ -1,0 +1,19 @@
+groups:
+  - name: g
+    rules:
+      - uid: neg-capacity-absent
+        title: t
+        for: 5m
+        noDataState: OK
+        annotations: { sleep_class: staleness, summary: s }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model: { expr: "absent(pg_capacity_gauge)" },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model: { conditions: [{ evaluator: { type: gt, params: [0] } }] },
+            }

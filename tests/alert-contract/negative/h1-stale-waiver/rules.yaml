@@ -1,0 +1,28 @@
+groups:
+  - name: g
+    rules:
+      - uid: neg-stale-waiver
+        title: t
+        for: 5m
+        noDataState: OK
+        annotations:
+          {
+            sleep_class: staleness,
+            sleep_waive: "H3 deadline: rules.yaml:1",
+            summary: s,
+          }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model:
+                {
+                  expr: 'max(pg_x_age_seconds) and on() (sum_over_time(up{job="prometheus"}[5m]) >= 8)',
+                },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model:
+                { conditions: [{ evaluator: { type: gt, params: [900] } }] },
+            }

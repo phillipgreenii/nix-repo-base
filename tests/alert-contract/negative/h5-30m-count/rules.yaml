@@ -1,0 +1,23 @@
+groups:
+  - name: g
+    rules:
+      - uid: neg-30m-count
+        title: t
+        for: 5m
+        noDataState: OK
+        annotations: { sleep_class: staleness, summary: s }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model:
+                {
+                  expr: 'max(pg_x_age_seconds) and on() (count_over_time(up{job="prometheus"}[30m]) > 20)',
+                },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model:
+                { conditions: [{ evaluator: { type: gt, params: [900] } }] },
+            }

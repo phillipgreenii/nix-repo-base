@@ -1,0 +1,24 @@
+groups:
+  - name: g
+    rules:
+      - uid: neg-ceiling
+        title: t
+        for: 5m
+        noDataState: OK
+        annotations:
+          {
+            sleep_class: staleness,
+            sleep_waive: "H3 deadline: rules.yaml:1",
+            summary: s,
+          }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model: { expr: "time() - pg_cert_expiry_timestamp_seconds" },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model: { conditions: [{ evaluator: { type: gt, params: [0] } }] },
+            }
