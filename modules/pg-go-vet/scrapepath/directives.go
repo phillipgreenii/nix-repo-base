@@ -199,7 +199,7 @@ func (a *analysis) collectDirectives() []*directive {
 					}
 					pos := a.prog.Fset.Position(c.Pos())
 					d := &directive{file: a.relFile(pos.Filename), line: pos.Line, col: pos.Column, kind: kind}
-					d.invalid = a.validate(filepath.Dir(pos.Filename), rest)
+					d.invalid = a.validate(filepath.Dir(pos.Filename), kind, rest)
 					out = append(out, d)
 				}
 			}
@@ -209,7 +209,11 @@ func (a *analysis) collectDirectives() []*directive {
 }
 
 // validate returns why a directive's text is invalid, or "".
-func (a *analysis) validate(dir, rest string) string {
+func (a *analysis) validate(dir, kind, rest string) string {
+	if kind == "bounded" {
+		return "bounded is no longer accepted: collection work MUST NOT run on the scrape path, " +
+			"serve a snapshot a background pass built (use offpath only when just a background builder runs the root)"
+	}
 	fields := strings.Fields(rest)
 	if len(fields) == 0 || !strings.HasPrefix(fields[0], "test=") || len(fields[0]) == len("test=") {
 		return "missing test=<TestName>"

@@ -120,13 +120,21 @@ func TestDirectives(t *testing.T) {
 			"m.go:11: scrapepath: fixture/m.Register$1 -> os/exec.Command",
 		)
 	})
+	t.Run("u bounded is rejected and suppresses nothing", func(t *testing.T) {
+		check(
+			t, "u",
+			"u.go:10: scrapepath: invalid //scrapepath:bounded directive: bounded is no longer accepted: collection work MUST NOT run on the scrape path, serve a snapshot a background pass built (use offpath only when just a background builder runs the root)",
+			"u.go:11: scrapepath: fixture/u.Register$1 -> (*os/exec.Cmd).Run",
+			"u.go:11: scrapepath: fixture/u.Register$1 -> os/exec.Command",
+		)
+	})
 	t.Run("n unused directive is reported", func(t *testing.T) {
-		check(t, "n", "n.go:6: scrapepath: unused //scrapepath:bounded directive: no diagnostic on this line or the next")
+		check(t, "n", "n.go:6: scrapepath: unused //scrapepath:offpath directive: no diagnostic on this line or the next")
 	})
 	t.Run("o no reason makes it invalid", func(t *testing.T) {
 		check(
 			t, "o",
-			"o.go:10: scrapepath: invalid //scrapepath:bounded directive: missing reason",
+			"o.go:10: scrapepath: invalid //scrapepath:offpath directive: missing reason",
 			"o.go:11: scrapepath: fixture/o.Register$1 -> (*os/exec.Cmd).Run",
 			"o.go:11: scrapepath: fixture/o.Register$1 -> os/exec.Command",
 		)

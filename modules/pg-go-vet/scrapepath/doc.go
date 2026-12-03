@@ -4,8 +4,9 @@
 // It loads a module with go/packages, builds SSA plus a VTA call graph, finds
 // metrics roots (R1-R4), and reports slow sinks reachable from them (SP1). It
 // also requires each package that holds a root to carry an untagged scrapetest
-// test (SP2), and honors the //scrapepath:bounded and //scrapepath:offpath
-// directives.
+// test (SP2), and honors the //scrapepath:offpath directive. The retired
+// //scrapepath:bounded directive is reported as invalid and suppresses
+// nothing.
 //
 // # Choices the design leaves open
 //
@@ -30,7 +31,6 @@
 //
 // A comment on the reported line or the line above:
 //
-//	//scrapepath:bounded test=<TestName> <reason>
 //	//scrapepath:offpath test=<TestName> <reason>
 //
 // is valid only with a non-empty reason and a <TestName> defined in an
