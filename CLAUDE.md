@@ -52,6 +52,16 @@ page [`docs/alert-severity.md`](docs/alert-severity.md), decided in ADR
 [0035](docs/adr/0035-grafana-alert-severity-standard.md). It does not cover the desk tool's
 attention severities.
 
+## Alert rules and host sleep (`alert-host-sleep`)
+
+Every alert rule MUST carry a `sleep_class` annotation (`staleness`, `rate`, `persistent` or
+`event`) and the gate or bridge that class needs, because the host sleeps and Prometheus scrapes
+nothing while it does. A `persistent` rule MUST NOT have an awake gate; a waiver is only for the
+closed kinds `deadline` and `self-liveness`. The convention (classes, shape table, accepted forms,
+sizing, rejected forms, test obligations) is the page
+[`docs/alert-host-sleep.md`](docs/alert-host-sleep.md), decided in ADR
+[0047](docs/adr/0047-alert-rules-declare-a-host-sleep-class.md) (Proposed).
+
 ## Alert rules, runbooks and inhibition
 
 Every alert rule an app defines MUST follow the rule contract (Prometheus or Loki rule files with

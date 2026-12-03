@@ -399,6 +399,7 @@ observability stack.
 | X3    | Every `runbook_id` resolves in the aggregated tree.                                                                                                                                                            |
 | X4    | `amtool check-config` and route tests on the generated Alertmanager config; the generated Loki ruler config and rule directory load cleanly; the generated Prometheus rule set contains the two R5 meta-rules. |
 | X5    | `alertRunbookDirs` app keys are unique across repos.                                                                                                                                                           |
+| X6    | H1 (no ceiling), H3 and H5 of [alert-host-sleep.md](alert-host-sleep.md) over every rule of the machine, in support-apps `alert-contract/lib.nix` `mkPrometheusRules` beside X1.                               |
 
 Every check MUST have a negative fixture (an input the check rejects).
 
@@ -534,6 +535,8 @@ These are facts a Phase 1 step verifies, not decisions:
 
 - [ADR 0046](adr/0046-alert-rules-as-prometheus-files-with-runbooks-and-inhibition.md): the decision
   and its approval record.
+- [alert-host-sleep.md](alert-host-sleep.md): the `sleep_class` annotation and the host-sleep checks
+  (H1 to H8, X6).
 - [alert-severity.md](alert-severity.md): the closed set of `severity` levels every rule uses.
 - [ADR 0024](adr/0024-build-tagged-suites-need-their-own-check.md): why integration suites sit
   outside `checks`.
