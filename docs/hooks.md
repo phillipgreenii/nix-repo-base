@@ -572,8 +572,20 @@ overrides, and the installer only roots it. It never calls `nix build`, never wr
 ## Staleness
 
 The stamp is `git ls-files -s -- <inputs> | git hash-object --stdin`. It reads the index, so a staged
-edit counts. The inputs are `flake.lock`, `flake.nix` and the repo's `stampPaths` (from
-`meta.json`). The bundle reflects the working tree at install time while the stamp reflects the
+edit counts. The inputs are a base list plus the repo's `stampPaths` (from `meta.json`). The base
+list is `flake.lock` and `flake.nix`, unless the repo sets `hooksFile`: then `meta.json` records
+`stampInputs` as `flake.lock` and the hooks file, and `flake.nix` leaves the stamp. A bundle built
+before this field existed has no `stampInputs` and keeps the default base list.
+
+A repo that sets `hooksFile` MUST keep every setting that changes what its hooks do in that file or
+in a `stampPaths` file. That includes more than the `phillipgreenii.pre-commit` options: the
+treefmt settings the bundle's treefmt fixer reads, the overlays that supply hook tools, and any
+helper hoisted into a `let` that feeds a hook command. A setting left in `flake.nix` changes the
+hooks without changing the stamp, so the bundle reads `present` while running old hooks. Evaluation
+rejects a `hooksFile` that is empty, absolute, contains `..`, begins with `:` or holds a glob
+character, or that is not in the source tree (an untracked file is not in a flake's source).
+
+The bundle reflects the working tree at install time while the stamp reflects the
 index, so an unstaged edit at install time is in the bundle but not in the stamp; that is accepted.
 With no tracked input the stamp is `unknown` and nothing warns.
 

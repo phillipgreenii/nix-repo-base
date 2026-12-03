@@ -257,17 +257,36 @@ func hookStampInputs(bundle string) []string {
 	if err != nil {
 		return base
 	}
+	// Each field is decoded on its own and only non-empty strings count, so a
+	// malformed stampInputs cannot drop stampPaths (and the reverse), and the
+	// result matches pgh_stamp_inputs in pg-hooks-lib.bash.
 	var m struct {
-		StampInputs []string `json:"stampInputs"`
-		StampPaths  []string `json:"stampPaths"`
+		StampInputs json.RawMessage `json:"stampInputs"`
+		StampPaths  json.RawMessage `json:"stampPaths"`
 	}
 	if json.Unmarshal(data, &m) != nil {
 		return base
 	}
-	if len(m.StampInputs) > 0 {
-		base = m.StampInputs
+	if inputs := hookStringList(m.StampInputs); len(inputs) > 0 {
+		base = inputs
 	}
-	return append(append([]string{}, base...), m.StampPaths...)
+	return append(append([]string{}, base...), hookStringList(m.StampPaths)...)
+}
+
+// hookStringList decodes a JSON array and keeps its non-empty string entries.
+// Anything that is not an array (absent, null, a string) gives nil.
+func hookStringList(raw json.RawMessage) []string {
+	var items []any
+	if len(raw) == 0 || json.Unmarshal(raw, &items) != nil {
+		return nil
+	}
+	var out []string
+	for _, it := range items {
+		if s, ok := it.(string); ok && s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // hookStamp computes the staleness stamp (spec 4.5):

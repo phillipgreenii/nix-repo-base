@@ -180,7 +180,8 @@ in
       type = lib.types.listOf lib.types.str;
       default = [ ];
       description = ''
-        Repo-relative paths, in addition to `flake.lock` and `flake.nix`, whose tracked
+        Repo-relative paths, in addition to the base inputs (`flake.lock` and `flake.nix`,
+        or `flake.lock` and `hooksFile` when that is set), whose tracked
         content is hashed (`git ls-files -s -- <paths> | git hash-object --stdin`) into
         the hook bundle's staleness stamp. Needed only where hook definitions live in
         the repo itself rather than arriving through `flake.lock` (repo-base).
@@ -195,9 +196,14 @@ in
         Repo-relative path of the file that holds this repo's `phillipgreenii.pre-commit`
         settings. When set, the hook bundle's staleness stamp hashes `flake.lock` and this
         file instead of `flake.lock` and `flake.nix`, so an edit to `flake.nix` that does not
-        touch the hook settings leaves the bundle current. Every hook setting that lives in
-        the repo MUST be in this file (or another path in `stampPaths`): a setting left in
-        `flake.nix` can change the hooks without changing the stamp. Default `null` keeps
+        touch the hook settings leaves the bundle current. Every setting that changes what
+        the hooks do MUST be in this file (or another path in `stampPaths`): the
+        `phillipgreenii.pre-commit` options, but also the treefmt settings the bundle's
+        treefmt fixer reads, overlays that supply hook tools, and helpers hoisted into a
+        `let` that feed a hook command. A setting left in `flake.nix` changes the hooks
+        without changing the stamp. Evaluation rejects an empty, absolute or glob-bearing
+        path, one with `..` or a leading `:`, and one that is not in the source tree
+        (an untracked file is not in a flake's source). Default `null` keeps
         `flake.nix` in the stamp. Recorded in the bundle's `meta.json` as `stampInputs`.
       '';
     };
@@ -582,6 +588,26 @@ in
       };
       hookKindsData = baseHookKinds // topLevelCfg.hookKinds;
 
+      # hooksFile, validated when the bundle is built. A bad value would otherwise
+      # make git reject the whole stamp pathspec (the stamp reads `unknown` and the
+      # bundle never goes stale) or silently drop the file from the stamp.
+      checkedHooksFile =
+        let
+          f = topLevelCfg.hooksFile;
+        in
+        assert lib.assertMsg
+          (
+            f != ""
+            && !(lib.hasPrefix "/" f)
+            && !(lib.hasPrefix ":" f)
+            && !(builtins.elem ".." (lib.splitString "/" f))
+            && builtins.match ".*[*?\\[].*" f == null
+          )
+          "phillipgreenii.pre-commit.hooksFile must be a non-empty repo-relative path with no `..`, no leading `:` and no glob character (got \"${f}\")";
+        assert lib.assertMsg (builtins.pathExists (topLevelCfg.src + "/${f}"))
+          "phillipgreenii.pre-commit.hooksFile \"${f}\" is not in the source tree ${toString topLevelCfg.src} (a flake source holds only git-tracked files: is it tracked?)";
+        f;
+
       metaData = {
         # Empty: the runner and CLI fall back to the canonical clone's basename.
         repo = "";
@@ -589,7 +615,7 @@ in
         # Empty means the default base list (flake.lock, flake.nix).
         stampInputs = lib.optionals (topLevelCfg.hooksFile != null) [
           "flake.lock"
-          topLevelCfg.hooksFile
+          checkedHooksFile
         ];
         stages = stageNames;
       };

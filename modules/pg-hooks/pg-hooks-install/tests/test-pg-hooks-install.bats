@@ -156,6 +156,20 @@ _install_nobundle() {
   [ "$(jq -r .stamp "$SHARED/gen-2/source.json")" = "$(cd "$GFH_REPO" && pgh_stamp flake.lock flake.nix extra.txt)" ]
 }
 
+@test "stamp follows the bundle's stampInputs instead of flake.nix, then stampPaths" {
+  _mk_bundle
+  printf '{"repo":"fixture","stampPaths":["extra.txt"],"stampInputs":["flake.lock","hooks.nix"],"stages":["pre-commit"]}\n' >"$B/meta.json"
+  printf '{"version":7}\n' >"$GFH_REPO/flake.lock"
+  printf '{ }\n' >"$GFH_REPO/flake.nix"
+  printf '{ }\n' >"$GFH_REPO/hooks.nix"
+  printf 'x\n' >"$GFH_REPO/extra.txt"
+  command git -C "$GFH_REPO" add flake.lock flake.nix hooks.nix extra.txt
+  run _install
+  [ "$status" -eq 0 ]
+  [ "$(jq -r .stamp "$SHARED/gen-1/source.json")" = "$(cd "$GFH_REPO" && pgh_stamp flake.lock hooks.nix extra.txt)" ]
+  [ "$(jq -r .stamp "$SHARED/gen-1/source.json")" != "$(cd "$GFH_REPO" && pgh_stamp flake.lock flake.nix extra.txt)" ]
+}
+
 @test "add-root argv is --add-root <gen-N>/bundle --indirect --realise <bundle>" {
   _mk_bundle
   run _install

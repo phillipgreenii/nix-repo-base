@@ -613,7 +613,7 @@ in
         (bundleOf (evalFixture {
           precommit = {
             bundle.enable = true;
-            hooksFile = "nix/pre-commit.nix";
+            hooksFile = "flake-modules/pre-commit.nix";
           };
         })).bundleData.meta.stampInputs;
     };
@@ -621,8 +621,46 @@ in
       default = [ ];
       set = [
         "flake.lock"
-        "nix/pre-commit.nix"
+        "flake-modules/pre-commit.nix"
       ];
+    };
+  };
+
+  "test hooksFile is rejected at evaluation unless it is a repo-relative path in the source tree" = {
+    expr =
+      let
+        accepted =
+          hf:
+          (builtins.tryEval (
+            builtins.deepSeq
+              (bundleOf (evalFixture {
+                precommit = {
+                  bundle.enable = true;
+                  hooksFile = hf;
+                };
+              })).bundleData.meta.stampInputs
+              true
+          )).success;
+      in
+      {
+        existing = accepted "flake-modules/pre-commit.nix";
+        empty = accepted "";
+        parent = accepted "../flake.nix";
+        parentInside = accepted "modules/../flake.nix";
+        absolute = accepted "/etc/hosts";
+        pathspecMagic = accepted ":(top)flake.nix";
+        glob = accepted "*.nix";
+        missing = accepted "nix/no-such-file.nix";
+      };
+    expected = {
+      existing = true;
+      empty = false;
+      parent = false;
+      parentInside = false;
+      absolute = false;
+      pathspecMagic = false;
+      glob = false;
+      missing = false;
     };
   };
 

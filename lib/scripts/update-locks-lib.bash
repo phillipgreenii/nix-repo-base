@@ -581,8 +581,8 @@ _ul_ensure_pre_commit_hooks() {
   rm -f "$errfile"
 
   # The per-clone hook bundle is the only hook mechanism; `pg-hooks status
-  # --porcelain` decides. The bundle stamp covers flake.lock, flake.nix and the
-  # repo's stampPaths, so a lock bump surfaces as `stale` and no separate
+  # --porcelain` decides. The bundle stamp covers flake.lock, flake.nix (or the
+  # repo's hooksFile in its place) and the repo's stampPaths, so a lock bump surfaces as `stale` and no separate
   # derivation-path marker is needed.
   #   present      -> nothing to do.
   #   stale, broken, relocated, missing

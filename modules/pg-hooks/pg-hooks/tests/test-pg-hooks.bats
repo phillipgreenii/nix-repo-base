@@ -132,6 +132,63 @@ _field() {
   [ "$(_field state)" = stale ]
 }
 
+# A bundle whose meta.json carries stampInputs, as one built for a repo that sets
+# hooksFile: the recorded stamp covers flake.lock and hooks.nix, not flake.nix.
+_present_hooks_file() {
+  pgh_t_track_flake_lock
+  printf '{ }\n' >"$GFH_REPO/hooks.nix"
+  command git add hooks.nix
+  pgh_t_make_bundle
+  printf '{"repo":"fixture","stampPaths":[],"stampInputs":["flake.lock","hooks.nix"],"stages":["pre-commit"]}\n' >"$PGH_T_BUNDLE/meta.json"
+  local stamp src="$PGH_T_COMMON/pg-hooks/gen-1/source.json"
+  stamp="$(cd "$GFH_REPO" && command git ls-files -s -- flake.lock hooks.nix | command git hash-object --stdin)"
+  jq --arg s "$stamp" '.stamp = $s' "$src" >"$BATS_TEST_TMPDIR/source.json"
+  cp -f "$BATS_TEST_TMPDIR/source.json" "$src"
+  _stages_json
+}
+
+@test "status --porcelain: with stampInputs, a flake.nix edit leaves the bundle present" {
+  _present_hooks_file
+  _status
+  [ "$status" -eq 0 ]
+  [ "$(_field state)" = present ]
+  printf '{ unrelated = 1; }\n' >"$GFH_REPO/flake.nix"
+  command git add flake.nix
+  _status
+  [ "$status" -eq 0 ]
+  [ "$(_field state)" = present ]
+}
+
+@test "status --porcelain: with stampInputs, an edit to the hooks file makes it stale" {
+  _present_hooks_file
+  printf '{ a = 1; }\n' >"$GFH_REPO/hooks.nix"
+  command git add hooks.nix
+  _status
+  [ "$status" -eq 14 ]
+  [ "$(_field state)" = stale ]
+}
+
+@test "status --porcelain: a bundle without stampInputs still goes stale on a flake.nix edit" {
+  _present
+  printf '{ unrelated = 1; }\n' >"$GFH_REPO/flake.nix"
+  command git add flake.nix
+  _status
+  [ "$status" -eq 14 ]
+  [ "$(_field state)" = stale ]
+}
+
+@test "status --porcelain: a malformed stampInputs falls back to the default inputs" {
+  _present
+  printf '{"repo":"fixture","stampPaths":[],"stampInputs":"flake.nix","stages":["pre-commit"]}\n' >"$PGH_T_BUNDLE/meta.json"
+  _status
+  [ "$status" -eq 0 ]
+  [ "$(_field state)" = present ]
+  printf '{"version":8}\n' >"$GFH_REPO/flake.lock"
+  command git add flake.lock
+  _status
+  [ "$status" -eq 14 ]
+}
+
 @test "status --porcelain: missing exits 13 with empty bundle fields" {
   pgh_t_track_flake_lock
   _status
@@ -1104,7 +1161,9 @@ statix fix sub/b.nix" ]
   _mk_fixer treefmt 's/$/x/'
   _fixers '[{"name":"treefmt","command":"@BIN@/treefmt","mode":"files","includes":[],"excludes":[]}]'
   _stage a.md
-  run --separate-stderr "$PGH_T_SUT" fix
+  # The progress line (default after 3 s) also goes to stderr; on a loaded host
+  # five passes can outlast it, so switch it off to assert the exact stderr.
+  PG_HOOKS_PROGRESS_AFTER_S=0 run --separate-stderr "$PGH_T_SUT" fix
   [ "$status" -eq 0 ]
   [ "$(_fixer_log | wc -l | tr -d ' ')" = 5 ]
   [ "$stderr" = "pg-hooks: fixer treefmt did not converge in 5 passes; the files may change again on the next run." ]

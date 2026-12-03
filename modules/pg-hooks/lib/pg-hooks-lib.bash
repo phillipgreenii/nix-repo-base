@@ -222,8 +222,8 @@ pgh_write_pointer() {
 
 # pgh_stamp <input>...: `git ls-files -s -- <inputs> | git hash-object --stdin`
 # (the index, so a staged edit counts); prints "unknown" when none of the inputs
-# is tracked. Callers pass `flake.lock flake.nix` plus meta.json stampPaths and
-# run it from the work tree root. Two git processes.
+# is tracked. Callers pass the inputs `pgh_stamp_inputs` prints (the base list plus
+# meta.json stampPaths) and run it from the work tree root. Two git processes.
 pgh_stamp() {
   local listing
   listing=$(git ls-files -s -- "$@" 2>/dev/null) || listing=""
@@ -237,17 +237,21 @@ pgh_stamp() {
 # pgh_stamp_inputs <meta.json>: prints the stamp inputs, one per line. The base
 # list is meta.json `stampInputs` (written when a repo sets `hooksFile`, so an
 # unrelated flake.nix edit does not stale the bundle), else `flake.lock` and
-# `flake.nix`; meta.json `stampPaths` follow. An absent or unreadable meta.json
-# gives the default base list.
+# `flake.nix`; meta.json `stampPaths` follow. Only non-empty strings count: an
+# absent or unreadable meta.json, or a `stampInputs` that is not an array with at
+# least one such string, gives the default base list, so the result is never
+# empty (an empty list would make `git ls-files` hash the whole index).
 pgh_stamp_inputs() {
   local meta=${1-}
-  if [[ -f $meta ]] && jq -e '(.stampInputs // []) | length > 0' "$meta" >/dev/null 2>&1; then
-    jq -r '.stampInputs[]' "$meta" 2>/dev/null
+  local base_filter='(.stampInputs | arrays | .[] | select(type == "string" and length > 0))'
+  local paths_filter='(.stampPaths | arrays | .[] | select(type == "string" and length > 0))'
+  if [[ -f $meta ]] && jq -e "[$base_filter] | length > 0" "$meta" >/dev/null 2>&1; then
+    jq -r "$base_filter" "$meta" 2>/dev/null
   else
     printf 'flake.lock\nflake.nix\n'
   fi
   if [[ -f $meta ]]; then
-    jq -r '.stampPaths[]?' "$meta" 2>/dev/null || true
+    jq -r "$paths_filter" "$meta" 2>/dev/null || true
   fi
 }
 

@@ -209,6 +209,24 @@ teardown() {
   [ "$output" = $'flake.lock\nhooks.nix\na' ]
 }
 
+@test "stamp inputs: a stampInputs that is not an array keeps the default base list" {
+  printf '{"stampInputs":"hooks.nix","stampPaths":["a"]}\n' >"$BATS_TEST_TMPDIR/meta.json"
+  run pgh_stamp_inputs "$BATS_TEST_TMPDIR/meta.json"
+  [ "$output" = $'flake.lock\nflake.nix\na' ]
+}
+
+@test "stamp inputs: empty strings are dropped and an all-empty stampInputs keeps the default" {
+  printf '{"stampInputs":[""],"stampPaths":["","a"]}\n' >"$BATS_TEST_TMPDIR/meta.json"
+  run pgh_stamp_inputs "$BATS_TEST_TMPDIR/meta.json"
+  [ "$output" = $'flake.lock\nflake.nix\na' ]
+}
+
+@test "stamp inputs: a malformed stampPaths does not drop stampInputs" {
+  printf '{"stampInputs":["flake.lock","hooks.nix"],"stampPaths":"x"}\n' >"$BATS_TEST_TMPDIR/meta.json"
+  run pgh_stamp_inputs "$BATS_TEST_TMPDIR/meta.json"
+  [ "$output" = $'flake.lock\nhooks.nix' ]
+}
+
 @test "with stampInputs, a flake.nix edit leaves the stamp alone and a hooks file edit changes it" {
   pgh_t_track_flake_lock
   printf '{ }\n' >hooks.nix

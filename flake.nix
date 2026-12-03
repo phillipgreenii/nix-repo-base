@@ -1226,6 +1226,7 @@
                   jq -e 'has("pre-commit")' "$b/stages.json" >/dev/null
                   jq -e 'type == "array" and (map(.name) | index("statix")) != null and all(has("command") and has("mode"))' "$b/fixers.json" >/dev/null
                   jq -e '.stampPaths == [] or (.stampPaths | type == "array")' "$b/meta.json" >/dev/null
+                  jq -e '(.stampInputs | type) == "array" and all(.stampInputs[]; type == "string" and length > 0)' "$b/meta.json" >/dev/null
                   jq -e '.stages == (input | keys)' "$b/meta.json" "$b/stages.json" >/dev/null
                   touch $out
                 '';
