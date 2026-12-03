@@ -1,0 +1,5 @@
+# Selected by ruleRoots but holding no rule groups: it contributes no rules and raises no error.
+apiVersion: 1
+deleteRules:
+  - orgId: 1
+    uid: new-package-retired

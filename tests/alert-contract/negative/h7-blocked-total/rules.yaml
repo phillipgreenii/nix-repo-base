@@ -1,0 +1,23 @@
+# Reads the replaced counter pg_router_requirement_blocked_total inside increase().
+groups:
+  - name: g
+    rules:
+      - uid: neg-blocked-total
+        title: t
+        for: 5m
+        noDataState: OK
+        annotations: { sleep_class: rate, summary: s }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model:
+                {
+                  expr: 'sum(increase(pg_router_requirement_blocked_total[30m])) and on() (sum_over_time(up{job="prometheus"}[5m]) >= 8)',
+                },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model: { conditions: [{ evaluator: { type: gt, params: [0] } }] },
+            }

@@ -1,0 +1,12 @@
+# Promtool case of the negative fixture (read by H8).
+evaluation_interval: 1m
+tests:
+  - name: case
+    interval: 1m
+    input_series:
+      - series: up{job="prometheus"}
+        values: "1x10 _x20 1x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: neg-gated-rate
+        exp_alerts: []

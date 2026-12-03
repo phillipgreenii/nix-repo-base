@@ -1,0 +1,135 @@
+# Host-sleep cases of the good fixture (H8): every staleness and rate rule has a case where the
+# self-scrape up{job="prometheus"} has a gap (10m to 30m at the 30s scrape) and the rule is quiet inside it,
+# and every persistent rule keeps firing across a gap of 7m or more. Run by alert-contract-good-sleep
+# with promtool against ../prom/rules.yaml.
+rule_files:
+  - ../prom/rules.yaml
+
+evaluation_interval: 30s
+
+tests:
+  - name: good-consumer-stuck is quiet while the host sleeps
+    interval: 30s
+    input_series:
+      - series: up{job="prometheus"}
+        values: "1x20 _x40 1x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: good-consumer-stuck
+        exp_alerts: []
+  - name: good-keep-awake is quiet while the host sleeps
+    interval: 30s
+    input_series:
+      - series: up{job="prometheus"}
+        values: "1x20 _x40 1x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: good-keep-awake
+        exp_alerts: []
+  - name: good-daemon-down is quiet while the host sleeps
+    interval: 30s
+    input_series:
+      - series: up{job="prometheus"}
+        values: "1x20 _x40 1x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: good-daemon-down
+        exp_alerts: []
+  - name: good-janitor-stale is quiet while the host sleeps
+    interval: 30s
+    input_series:
+      - series: up{job="prometheus"}
+        values: "1x20 _x40 1x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: good-janitor-stale
+        exp_alerts: []
+  - name: good-tips-stale is quiet while the host sleeps
+    interval: 30s
+    input_series:
+      - series: up{job="prometheus"}
+        values: "1x20 _x40 1x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: good-tips-stale
+        exp_alerts: []
+  - name: good-settle-failing is quiet while the host sleeps
+    interval: 30s
+    input_series:
+      - series: up{job="prometheus"}
+        values: "1x20 _x40 1x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: good-settle-failing
+        exp_alerts: []
+  - name: good-hydrate-dead-man is quiet while the host sleeps
+    interval: 30s
+    input_series:
+      - series: up{job="prometheus"}
+        values: "1x20 _x40 1x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: good-hydrate-dead-man
+        exp_alerts: []
+  - name: good-subquery-bridged keeps firing across a gap of 10m
+    interval: 30s
+    input_series:
+      - series: pg_example_in_flight
+        values: "1x10 _x20 1x20"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: good-subquery-bridged
+        exp_alerts:
+          - exp_labels:
+              rule_uid: good-subquery-bridged
+              severity: warning
+            exp_annotations:
+              sleep_class: persistent
+              summary: s
+  - name: good-last-over-time keeps firing across a gap of 10m
+    interval: 30s
+    input_series:
+      - series: pg_example_gauge
+        values: "1x10 _x20 1x20"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: good-last-over-time
+        exp_alerts:
+          - exp_labels:
+              rule_uid: good-last-over-time
+              severity: warning
+            exp_annotations:
+              sleep_class: persistent
+              summary: s
+  - name: good-keep-firing keeps firing across a gap of 10m
+    interval: 30s
+    input_series:
+      - series: pg_example_state
+        values: "1x10 _x20 1x20"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: good-keep-firing
+        exp_alerts:
+          - exp_labels:
+              rule_uid: good-keep-firing
+              severity: warning
+            exp_annotations:
+              sleep_class: persistent
+              summary: s
+  - name: good-battery-low keeps firing across a gap of 10m
+    interval: 30s
+    input_series:
+      - series: host_battery_charge_percent
+        values: "20x10 _x20 20x20"
+      - series: host_battery_on_ac
+        values: "0x10 _x20 0x20"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: good-battery-low
+        exp_alerts:
+          - exp_labels:
+              rule_uid: good-battery-low
+              severity: warning
+            exp_annotations:
+              sleep_class: persistent
+              summary: s

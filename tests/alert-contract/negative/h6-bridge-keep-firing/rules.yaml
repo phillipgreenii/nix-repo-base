@@ -1,0 +1,21 @@
+# good-keep-firing with keepFiringFor shrunk to 10m.
+groups:
+  - name: g
+    rules:
+      - uid: neg-keep-firing
+        title: t
+        for: 5m
+        noDataState: OK
+        keepFiringFor: 10m
+        annotations: { sleep_class: persistent, summary: s }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model: { expr: "max(pg_example_state)" },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model: { conditions: [{ evaluator: { type: gt, params: [0] } }] },
+            }

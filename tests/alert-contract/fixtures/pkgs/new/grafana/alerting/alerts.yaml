@@ -1,0 +1,24 @@
+# A new package's rule, found by ruleRoots with no config change: a stamp-age rule with no awake gate
+# (H3-NO-GATE).
+groups:
+  - name: new-package
+    rules:
+      - uid: new-package-stamp-stale
+        title: new package stamp stale
+        condition: C
+        for: 5m
+        noDataState: OK
+        annotations: { sleep_class: staleness, summary: s }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model:
+                { expr: "time() - max(pg_new_last_success_timestamp_seconds)" },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model:
+                { conditions: [{ evaluator: { type: gt, params: [1800] } }] },
+            }

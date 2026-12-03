@@ -1,0 +1,21 @@
+# good-subquery-bridged with its 30m subquery shrunk to 10m.
+groups:
+  - name: g
+    rules:
+      - uid: neg-subquery
+        title: t
+        for: 5m
+        noDataState: OK
+        annotations: { sleep_class: persistent, summary: s }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model:
+                { expr: "max_over_time((sum(pg_example_in_flight))[10m:1m])" },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model: { conditions: [{ evaluator: { type: gt, params: [0] } }] },
+            }

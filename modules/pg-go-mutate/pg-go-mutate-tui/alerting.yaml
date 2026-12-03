@@ -20,6 +20,9 @@ groups:
         labels:
           severity: warning
         annotations:
+          # A counter window (E 15m) with a `for` of 5m: E is not below for + 5m, so the awake gate is
+          # GW(15m), not G5 (docs/alert-host-sleep.md, "Sizing").
+          sleep_class: rate
           summary: "pg-go-mutate-tui failed to execute pg-go-mutate"
           description: "pg-go-mutate-tui recorded a command-execution error (the pg-go-mutate binary could not be started, or exited abnormally) in the last 15 minutes."
         data:
@@ -30,7 +33,7 @@ groups:
               refId: A
               editorMode: code
               instant: true
-              expr: increase(pg_go_mutate_tui_command_execution_total{outcome="error"}[15m])
+              expr: 'increase(pg_go_mutate_tui_command_execution_total{outcome="error"}[15m]) and on() (min_over_time((sum(sum_over_time(up{job="prometheus"}[5m])) or vector(0))[15m:1m]) >= 8)'
           - refId: B
             datasourceUid: __expr__
             model: { refId: B, type: reduce, expression: A, reducer: last }
@@ -52,6 +55,9 @@ groups:
         labels:
           severity: warning
         annotations:
+          # A counter window (E 15m) with a `for` of 5m: E is not below for + 5m, so the awake gate is
+          # GW(15m), not G5 (docs/alert-host-sleep.md, "Sizing").
+          sleep_class: rate
           summary: "pg-go-mutate-tui is seeing a burst of unhealthy packages"
           description: "More than 5 files were reported unhealthy (failing tests or vet before mutation) in the last 15 minutes -- likely an environment problem (go/gomu) rather than isolated per-package gaps."
         data:
@@ -62,7 +68,7 @@ groups:
               refId: A
               editorMode: code
               instant: true
-              expr: increase(pg_go_mutate_tui_run_result_total{status="unhealthy"}[15m])
+              expr: 'increase(pg_go_mutate_tui_run_result_total{status="unhealthy"}[15m]) and on() (min_over_time((sum(sum_over_time(up{job="prometheus"}[5m])) or vector(0))[15m:1m]) >= 8)'
           - refId: B
             datasourceUid: __expr__
             model: { refId: B, type: reduce, expression: A, reducer: last }

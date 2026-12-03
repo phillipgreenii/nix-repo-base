@@ -1,0 +1,34 @@
+# promtool unit tests for pg-go-mutate-tui-unhealthy-burst, covering host sleep (H8 of alert-contract-check). rules.yml is
+# generated next to this file by wrapping the Grafana rule's refId A as `alert: <uid>` with
+# `expr: (<A>) > 5`, the rule's `for: 5m` and its labels.
+#
+# Time model: a 30s self-scrape (the gate counts samples of up{job="prometheus"}). The counter rises
+# every step, so the rule would fire without the gate; while the host sleeps the self-scrape has a gap
+# (10m to 30m here), the gate is empty and the rule stays quiet, then fires only once the gate has been
+# open for its 15m window again.
+rule_files:
+  - rules.yml
+
+evaluation_interval: 30s
+
+tests:
+  - name: a sleep gap keeps the rule quiet and the replayed window does not fire it
+    interval: 30s
+    input_series:
+      - series: up{job="prometheus"}
+        values: "1x20 _x40 1x120"
+      - series: pg_go_mutate_tui_run_result_total{status="unhealthy"}
+        values: "0+3x20 _x40 60+3x120"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: pg-go-mutate-tui-unhealthy-burst
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: pg-go-mutate-tui-unhealthy-burst
+        exp_alerts: []
+      - eval_time: 80m
+        alertname: pg-go-mutate-tui-unhealthy-burst
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              status: unhealthy

@@ -1,0 +1,6 @@
+{
+  "grafanaRuleFiles": ["rules.yaml"],
+  "counterReplacements": {
+    "pg_router_requirement_blocked_total": "pg_router_requirement_blocked_seconds_total"
+  }
+}

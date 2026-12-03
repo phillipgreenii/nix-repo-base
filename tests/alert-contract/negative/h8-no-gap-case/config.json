@@ -1,0 +1,1 @@
+{ "grafanaRuleFiles": ["rules.yaml"], "testRoots": ["rule-tests"] }

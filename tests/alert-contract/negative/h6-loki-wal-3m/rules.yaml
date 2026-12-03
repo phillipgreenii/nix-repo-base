@@ -1,0 +1,22 @@
+# loki-wal-disk-usage-high with the proposed max_over_time over 3m: a window under 15m is no bridge.
+groups:
+  - name: g
+    rules:
+      - uid: neg-loki-wal
+        title: t
+        for: 5m
+        noDataState: OK
+        annotations: { sleep_class: persistent, summary: s }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model:
+                { expr: "max(max_over_time(loki_wal_disk_usage_ratio[3m]))" },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model:
+                { conditions: [{ evaluator: { type: gt, params: [0.8] } }] },
+            }

@@ -4,7 +4,9 @@ the largest counter window E, the accepted gate forms, the H2 shape table and th
 Everything here works on a promql.Node tree; nothing reads files.
 """
 
-from promql import COMPARISONS, Node, is_cmp, matcher, sel_name, value_nodes, walk
+import re
+
+from promql import COMPARISONS, Node, children, is_cmp, matcher, sel_name, value_nodes, walk
 
 # The one table of constants. They assume the 30 second self-scrape of Prometheus.
 SCRAPE_SECONDS = 30
@@ -19,6 +21,7 @@ COUNTER_FUNCS = ("increase", "rate", "irate", "delta", "changes", "count_over_ti
 CLASSES = ("staleness", "rate", "persistent", "event")
 WAIVER_KINDS = ("deadline", "self-liveness")
 WAIVER_CHECKS = ("H2", "H3", "H4", "H6")
+SLEEP_GAP_SECONDS = 420  # H8: the gap of a persistent rule's case is 7m or more
 
 
 # ---------------------------------------------------------------- small matchers
@@ -357,6 +360,105 @@ def rejected_forms(root):
         ):
             found.append(H5_PRESENCE)
     return list(dict.fromkeys(found))
+
+
+# ---------------------------------------------------------------- H6 bridges
+
+
+def uncovered_selectors(node, covered=False):
+    """Selectors on the value path that sit in no range function or subquery of 15m or more."""
+    if node.kind == "sel":
+        return [] if covered or (node.range is not None and node.range >= BRIDGE_SECONDS) else [node]
+    if node.kind == "sub":
+        covered = covered or node.range >= BRIDGE_SECONDS
+    if node.kind == "bin":
+        if node.op in ("and", "unless"):
+            kids = [node.left]
+        else:
+            kids = [node.left, node.right]
+    else:
+        kids = children(node)
+    return [s for kid in kids for s in uncovered_selectors(kid, covered)]
+
+
+def has_selector(node):
+    return any(n.kind == "sel" for n, _ in value_nodes(node))
+
+
+def reads_up_prometheus(node):
+    return any(is_up_prometheus(n) for n in walk(node))
+
+
+# ---------------------------------------------------------------- H7 causes and counters
+
+
+def freeze(node):
+    """A hashable, structural form of a node (parentheses are not in the tree)."""
+    if isinstance(node, Node):
+        return (node.kind,) + tuple((k, freeze(v)) for k, v in sorted(node.__dict__.items()) if k != "kind")
+    if isinstance(node, (list, tuple)):
+        return tuple(freeze(v) for v in node)
+    if isinstance(node, dict):
+        return tuple(sorted((k, freeze(v)) for k, v in node.items()))
+    return node
+
+
+def has_filter(root, clause):
+    """The rule carries `clause` (a parsed `<x> <op> on(..) (<filter>)` node) as a filter somewhere."""
+    return any(
+        n.kind == "bin" and n.op == clause.op and freeze(n.matching) == freeze(clause.matching) and freeze(n.right) == freeze(clause.right)
+        for n in walk(root)
+    )
+
+
+def reads_in_rate(root, metric):
+    """Selectors named `metric` inside increase(), rate() or irate()."""
+    return any(
+        n.kind == "call" and n.name in ("increase", "rate", "irate") and any(s.kind == "sel" and sel_name(s) == metric for s in walk(n))
+        for n in walk(root)
+    )
+
+
+# ---------------------------------------------------------------- H8 promtool series
+
+
+def expand_series(values):
+    """A promtool `values` string as a list of booleans, one per step: True when the step has a sample.
+
+    `_` and `_xN` are N missing steps (`_` is one), `stale` is a missing step (a stale marker reads as no
+    sample), `V`, `VxN` and `V+DxN` are one and N+1 samples.
+    """
+    out = []
+    for token in str(values).split():
+        count = 1
+        match = re.match(r"^(.*?)x(\d+)$", token)
+        if token.startswith("_"):
+            if match:
+                count = int(match.group(2))
+            out.extend([False] * count)
+        elif token.startswith("stale"):
+            out.extend([False] * (int(match.group(2)) + 1 if match else 1))
+        else:
+            out.extend([True] * (int(match.group(2)) + 1 if match else 1))
+    return out
+
+
+def gaps(values, interval):
+    """[(start, end, length)] seconds of every run of missing steps; end and length are inf when the run
+    reaches the end of the series. length is the number of missing steps times the interval."""
+    present = expand_series(values)
+    out, i = [], 0
+    while i < len(present):
+        if present[i]:
+            i += 1
+            continue
+        j = i
+        while j < len(present) and not present[j]:
+            j += 1
+        closed = j < len(present)
+        out.append((i * interval, j * interval if closed else float("inf"), (j - i) * interval if closed else float("inf")))
+        i = j
+    return out
 
 
 __all__ = ["COMPARISONS"]

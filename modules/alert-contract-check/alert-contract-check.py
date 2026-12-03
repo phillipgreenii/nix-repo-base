@@ -5,8 +5,9 @@
     alert-contract-check log-rules --self-test
 
     alert-contract-check promql-cases <cases.json>
+    alert-contract-check --suggest --config <file> [--root <dir>]
 
-<id> is one of c1 .. c8, h1 .. h5, x1, x2, x3, x5, x6. Exit 0 pass (nothing printed), 1 at least one failure,
+<id> is one of c1 .. c8, h1 .. h8, sleep (H1-H8), x1, x2, x3, x5, x6. Exit 0 pass (nothing printed), 1 at least one failure,
 2 usage error, unreadable input or a missing tool. Every failure is one stderr line
 "<CODE> <subject>: <detail>". The contract is docs/alert-runbooks.md.
 """
@@ -163,6 +164,9 @@ class Config:
         self.grafana_delete_files = reslist("grafanaDeleteFiles")
         self.monotonic_ages = list(raw.get("monotonicAges") or [])
         self.waiver_ceiling = int(raw.get("waiverCeiling") or 0)
+        self.test_roots = reslist("testRoots")
+        self.causes = dict(raw.get("causes") or {})
+        self.counter_replacements = dict(raw.get("counterReplacements") or {})
         self.runbook_dirs = {k: res(v) for k, v in (raw.get("runbookDirs") or {}).items()}
         self.port_record = res(raw.get("portRecord"))
         self.baseline_dir = res(raw.get("baselineDir"))
@@ -1159,7 +1163,7 @@ def grafana_rule_uids_of(path):
     ]
 
 
-# ---------------------------------------------------------------- host-sleep checks H1-H5, X6
+# ---------------------------------------------------------------- host-sleep checks H1-H8, X6
 
 BEAD_ID_RE = re.compile(r"\bpg2-[a-z0-9]+(?:\.[0-9]+)*\b")
 WAIVER_RE = re.compile(r"^(?P<check>[A-Z][0-9]) (?P<kind>[a-z-]+): (?P<file>[^\s:]+):(?P<line>[0-9]+)$")
@@ -1323,6 +1327,136 @@ def h5_problems(rule):
     return out
 
 
+def persistent(rule):
+    return checked(rule) and declared_class(rule) == "persistent"
+
+
+def h6_problems(rule):
+    if not persistent(rule):
+        return []
+    root = parse_expr(rule["expr"])
+    if sl.reads_up_prometheus(root):
+        return [("H6-GATED", 'a persistent rule references up{job="prometheus"}: an awake gate adds NoData; carry the value across the gap instead')]
+    kfor = parse_duration(rule.get("keepFiringFor")) or 0.0
+    if kfor >= sl.BRIDGE_SECONDS:
+        return []
+    bare = sl.uncovered_selectors(root)
+    if bare:
+        names = ", ".join(sorted({promql.sel_name(b) or "?" for b in bare}))
+        return [
+            (
+                "H6-NO-BRIDGE",
+                f"no bridge: keepFiringFor is under 15m and {names} is read outside a range function or subquery of 15m or more",
+            )
+        ]
+    return []
+
+
+def h7_problems(rule, causes, replacements):
+    """Per-repo causes (a non-event rule reading a cause's metric lacks its clause) and counter replacements."""
+    if rule["datasource"] != "prometheus":
+        return []
+    root = parse_expr(rule["expr"])
+    out = []
+    if checked(rule) and declared_class(rule) != "event":
+        metrics = sl.selector_names(root)
+        for name, cause in sorted(causes.items()):
+            patterns = [re.compile(p) for p in cause.get("metrics") or []]
+            hit = sorted(m for m in metrics if any(p.fullmatch(m) for p in patterns))
+            if not hit:
+                continue
+            clause = parse_expr("vector(0) " + str(cause.get("clause", "")))
+            if not sl.has_filter(root, clause):
+                out.append(("H7-CAUSE", f"reads {', '.join(hit)} (cause {name}) without the filter `{cause.get('clause')}`"))
+    for old, new in sorted(replacements.items()):
+        if sl.reads_in_rate(root, old):
+            out.append(("H7-COUNTER", f"{old} is read inside increase() or rate(); read {new}"))
+    return out
+
+
+def promtool_cases(cfg):
+    """One dict per promtool test case found under testRoots (`*.test.yaml`, `*.test.yml`, recursively).
+
+    interval: the case's `interval`, else the file's `evaluation_interval`, else 1m, in seconds.
+    up_gaps / gaps: [(start, end, length)] of the `up{job="prometheus"}` series / of every series.
+    alerts: [(alertname, eval_seconds, fires)] of its alert_rule_test entries.
+    """
+    out = []
+    for top in cfg.test_roots:
+        files = [top] if os.path.isfile(top) else sorted(
+            os.path.join(b, n) for b, _, names in os.walk(top) for n in names if n.endswith((".test.yaml", ".test.yml"))
+        )
+        for path in files:
+            doc = load_yaml(path) or {}
+            default = parse_duration(doc.get("evaluation_interval")) or 60.0
+            for case in doc.get("tests") or []:
+                interval = parse_duration(case.get("interval")) or default
+                up_gaps, all_gaps = [], []
+                for series in case.get("input_series") or []:
+                    found = sl.gaps(series.get("values", ""), interval)
+                    all_gaps.extend(found)
+                    try:
+                        node = promql.parse(str(series.get("series", "")))
+                    except promql.PromqlSyntax:
+                        continue
+                    if sl.is_up_prometheus(node):
+                        up_gaps.extend(found)
+                alerts = [
+                    (t.get("alertname"), parse_duration(t.get("eval_time")) or 0.0, bool(t.get("exp_alerts")))
+                    for t in case.get("alert_rule_test") or []
+                ]
+                out.append({"file": path, "name": case.get("name", ""), "interval": interval, "up_gaps": up_gaps, "gaps": all_gaps, "alerts": alerts})
+    return out
+
+
+def h8_problems(rule, cases):
+    if not checked(rule):
+        return []
+    uid, cls = rule["uid"], declared_class(rule)
+    mine = [c for c in cases if any(a[0] == uid for a in c["alerts"])]
+    out = []
+    if cls in ("staleness", "rate"):
+        window = rule["for_seconds"] + sl.FOR_SLACK
+        ok = any(
+            name == uid and not fires and start <= at <= end + window
+            for c in mine
+            for start, end, _ in c["up_gaps"]
+            for name, at, fires in c["alerts"]
+        )
+        if not ok:
+            out.append(
+                (
+                    "H8-NO-SLEEP-CASE",
+                    f"no promtool case under testRoots with alertname {uid}, exp_alerts [], an up{{job=\"prometheus\"}} series with a gap "
+                    "and an eval_time inside the gap or within for + 5m after it (reads *.test.yaml under testRoots, recursively; a gap is a run of `_` "
+                    "or stale steps and stays open when the series ends)",
+                )
+            )
+        _, arms = gated_report(rule)
+        kinds = {g["kind"] for _, gates, _ in arms for g in gates}
+        if kinds & {"G5", "GW"}:
+            for c in mine:
+                if c["interval"] > sl.SCRAPE_SECONDS:
+                    out.append(("H8-INTERVAL", f"{c['file']}: case {c['name']!r} has interval {c['interval']:g}s over 30s, which a G5 or GW gate never opens on"))
+    elif cls == "persistent":
+        ok = any(
+            name == uid and fires and at >= end
+            for c in mine
+            for _, end, length in c["gaps"]
+            if length >= sl.SLEEP_GAP_SECONDS and end != float("inf")
+            for name, at, fires in c["alerts"]
+        )
+        if not ok:
+            out.append(
+                (
+                    "H8-NO-GAP-CASE",
+                    f"no promtool case under testRoots with alertname {uid}, a series with a gap of 7m or more and a firing eval_time after it "
+                    "(reads *.test.yaml under testRoots; a gap is a run of `_` or stale steps, its length the step count times the case interval)",
+                )
+            )
+    return out
+
+
 def sleep_h1(rules, fl, ceiling, stale):
     count = 0
     for rule in rules:
@@ -1342,7 +1476,7 @@ def sleep_h1(rules, fl, ceiling, stale):
                     f"sleep_waive {ann['sleep_waive']!r} is not '<{'|'.join(sl.WAIVER_CHECKS)}> <{'|'.join(sl.WAIVER_KINDS)}>: <path>:<line>'",
                 )
             elif stale and checked(rule):
-                problems = {"H2": h2_problems, "H3": h3_problems, "H4": h4_problems}.get(got[0])
+                problems = {"H2": h2_problems, "H3": h3_problems, "H4": h4_problems, "H6": h6_problems}.get(got[0])
                 if problems is not None and not problems(rule):
                     fl.add("H1-STALE-WAIVER", uid, f"{got[0]} passes without the waiver")
     if ceiling is not None and count > ceiling:
@@ -1377,6 +1511,39 @@ def check_h5(cfg, fl):
     for rule in sleep_rules_of(cfg):
         for code, detail in h5_problems(rule):
             fl.add(code, rule["uid"], detail)
+
+
+def check_h6(cfg, fl):
+    run_per_rule(sleep_rules_of(cfg), fl, "H6", h6_problems)
+
+
+def check_h7(cfg, fl):
+    for rule in sleep_rules_of(cfg):
+        for code, detail in h7_problems(rule, cfg.causes, cfg.counter_replacements):
+            fl.add(code, rule["uid"], detail)
+
+
+def check_h8(cfg, fl):
+    cases = promtool_cases(cfg)
+    for rule in sleep_rules_of(cfg):
+        for code, detail in h8_problems(rule, cases):
+            fl.add(code, rule["uid"], detail)
+
+
+def check_sleep(cfg, fl):
+    for check in (check_h1, check_h2, check_h3, check_h4, check_h5, check_h6, check_h7, check_h8):
+        check(cfg, fl)
+
+
+def cmd_suggest(cfg):
+    """Print the shape-inferred class per uid: `<uid> <classes> (<shape rows>)`. Reads only; writes nothing."""
+    for rule in sleep_rules_of(cfg):
+        if rule["datasource"] != "prometheus":
+            print(f"{rule['uid']} n/a (loki datasource: outside H2)")
+            continue
+        allowed, rows = sl.shape_classes(parse_expr(rule["expr"]), rule)
+        classes = "any" if allowed == set(sl.CLASSES) else ",".join(c for c in sl.CLASSES if c in allowed) or "none"
+        print(f"{rule['uid']} {classes} ({', '.join(rows) or 'no shape row'})")
 
 
 def check_x6(path, root, fl):
@@ -1425,6 +1592,10 @@ CHECKS = {
     "h3": check_h3,
     "h4": check_h4,
     "h5": check_h5,
+    "h6": check_h6,
+    "h7": check_h7,
+    "h8": check_h8,
+    "sleep": check_sleep,
     "c1": check_c1,
     "c2": check_c2,
     "c3": check_c3,
@@ -1436,7 +1607,8 @@ CHECKS = {
 }
 X_IDS = ("x1", "x2", "x3", "x5", "x6")
 USAGE = (
-    "usage: alert-contract-check <c1..c8|h1..h5|x1|x2|x3|x5|x6> --config <file> [--root <dir>]\n"
+    "usage: alert-contract-check <c1..c8|h1..h8|sleep|x1|x2|x3|x5|x6> --config <file> [--root <dir>]\n"
+    "       alert-contract-check --suggest --config <file> [--root <dir>]\n"
     "       alert-contract-check promql-cases <cases.json>\n"
     "       alert-contract-check log-rules <rules.yaml> <fixtures-dir>\n"
     "       alert-contract-check log-rules --self-test"
@@ -1448,6 +1620,7 @@ def main(argv):
         raise Usage(USAGE)
     check_id, rest = argv[0], argv[1:]
     fl = Failures()
+    suggest = check_id == "--suggest"
     if check_id == "log-rules":
         if rest == ["--self-test"]:
             cmd_self_test(fl)
@@ -1461,7 +1634,7 @@ def main(argv):
             raise Usage(USAGE)
         cmd_promql_cases(rest[0], fl)
         return fl.emit()
-    if check_id not in CHECKS and check_id not in X_IDS:
+    if not suggest and check_id not in CHECKS and check_id not in X_IDS:
         raise Usage(USAGE)
     config = root = None
     it = iter(rest)
@@ -1474,6 +1647,9 @@ def main(argv):
             raise Usage(USAGE)
     if not config:
         raise Usage(USAGE)
+    if suggest:
+        cmd_suggest(Config(config, root))
+        return 0
     if check_id in X_IDS:
         check_x(check_id, config, root, fl)
     else:

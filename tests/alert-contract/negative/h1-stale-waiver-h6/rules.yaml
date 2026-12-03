@@ -1,0 +1,26 @@
+# A waiver naming H6 on a rule that passes H6 is stale.
+groups:
+  - name: g
+    rules:
+      - uid: neg-stale-waiver-h6
+        title: t
+        for: 5m
+        noDataState: OK
+        keepFiringFor: 15m
+        annotations:
+          {
+            sleep_class: persistent,
+            summary: s,
+            sleep_waive: "H6 deadline: rules.yaml:1",
+          }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model: { expr: "max(pg_example_state)" },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model: { conditions: [{ evaluator: { type: gt, params: [0] } }] },
+            }

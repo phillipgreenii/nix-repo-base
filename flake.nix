@@ -62,6 +62,17 @@
         ./flake-modules/checks.nix
         ./flake-modules/alert-contract.nix
         ./tests/alert-contract/module.nix
+        ./flake-modules/alert-host-sleep.nix
+        # Base's own alert rules under the host-sleep check: the pg-go-mutate-tui rules sit outside
+        # grafana/alerting, so they are named explicitly. After the port of that file to native
+        # Prometheus it moves to prometheusRuleFiles.
+        {
+          phillipgreenii.alertHostSleep = {
+            repo = "nix-repo-base";
+            grafanaRuleFiles = [ ./modules/pg-go-mutate/pg-go-mutate-tui/alerting.yaml ];
+            testRoots = [ ./modules/pg-go-mutate/pg-go-mutate-tui/rule-tests ];
+          };
+        }
         (import ./flake-modules/overlays/gomod2nix.nix inputs)
         ./flake-modules/overlays/cmux.nix
       ];
@@ -3498,6 +3509,7 @@
           devshell = ./flake-modules/devshell.nix;
           checks = ./flake-modules/checks.nix;
           alert-contract = ./flake-modules/alert-contract.nix;
+          alert-host-sleep = ./flake-modules/alert-host-sleep.nix;
           gomod2nix-overlay = import ./flake-modules/overlays/gomod2nix.nix inputs;
           unstable-overlay = ./flake-modules/overlays/unstable.nix;
           cmux-overlay = ./flake-modules/overlays/cmux.nix;
@@ -3570,6 +3582,11 @@
         lib =
           # Version helpers
           (import ./lib/version.nix)
+          # The JSON config of `alert-contract-check sleep`, built from the options of
+          # flakeModules.alert-host-sleep (also used by the module's tests).
+          // {
+            mkAlertHostSleepConfig = import ./flake-modules/alert-host-sleep-config.nix;
+          }
           # Bash builders framework + package helpers
           // {
             inherit ((import ./nix/packages.nix { }))

@@ -1,0 +1,14 @@
+# Promtool case of the negative fixture (read by H8).
+evaluation_interval: 30s
+tests:
+  - name: case
+    interval: 30s
+    input_series:
+      - series: pg_example_gauge
+        values: "1x60"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: neg-persistent
+        exp_alerts:
+          - exp_labels:
+              severity: warning

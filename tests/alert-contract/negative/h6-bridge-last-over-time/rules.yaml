@@ -1,0 +1,20 @@
+# good-last-over-time with its 30m window shrunk to 10m.
+groups:
+  - name: g
+    rules:
+      - uid: neg-last-over-time
+        title: t
+        for: 5m
+        noDataState: OK
+        annotations: { sleep_class: persistent, summary: s }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model: { expr: "max(last_over_time(pg_example_gauge[10m]))" },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model: { conditions: [{ evaluator: { type: gt, params: [0] } }] },
+            }

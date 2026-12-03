@@ -1,0 +1,20 @@
+# A persistent rule whose only case has no gap.
+groups:
+  - name: g
+    rules:
+      - uid: neg-persistent
+        title: t
+        for: 5m
+        noDataState: OK
+        annotations: { sleep_class: persistent, summary: s }
+        data:
+          - {
+              refId: A,
+              datasourceUid: prometheus,
+              model: { expr: "max(last_over_time(pg_example_gauge[30m]))" },
+            }
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model: { conditions: [{ evaluator: { type: gt, params: [0] } }] },
+            }

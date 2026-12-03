@@ -61,6 +61,9 @@ let
     "h3"
     "h4"
     "h5"
+    "h6"
+    "h7"
+    "h8"
     "x6"
   ];
   # The gated rules of good-sleep/grafana.yaml, each with its gate removed in negative/h3-ungated.
@@ -95,6 +98,39 @@ let
       };
     }
   ];
+  mkHostSleepConfig = self.lib.mkAlertHostSleepConfig { inherit lib; };
+  system = pkgs.stdenv.hostPlatform.system;
+  # A consumer of flakeModules.alert-host-sleep, evaluated with flake-parts over the good fixture.
+  hostSleepConsumer = self.inputs.flake-parts.lib.mkFlake { inputs = { }; } {
+    imports = [
+      self.flakeModules.alert-host-sleep
+      {
+        perSystem = {
+          _module.args.pkgs = pkgs;
+        };
+        phillipgreenii.alertHostSleep = {
+          repo = "consumer-fixture";
+          grafanaRuleFiles = [ ./good-sleep/grafana.yaml ];
+          testRoots = [ ./good-sleep/rule-tests ];
+          causes.producer-backoff = {
+            metrics = [
+              "pg_connector_github_consumer_oldest_unacked_age_seconds"
+              "pg_repo_runner_tips_last_run_timestamp_seconds"
+            ];
+            clause = "unless on() (max_over_time(pg_router_producer_load_backoff[10m]) > 0)";
+          };
+          counterReplacements.pg_router_requirement_blocked_total = "pg_router_requirement_blocked_seconds_total";
+        };
+      }
+    ];
+    systems = [ system ];
+  };
+  newPackageConfig = pkgs.writeText "alert-host-sleep-new-package.json" (
+    builtins.toJSON (mkHostSleepConfig {
+      repo = "new-package-fixture";
+      ruleRoots = [ ./fixtures/pkgs ];
+    })
+  );
   twoPaths = evalWith [
     self.darwinModules.alert-contract-options
     { config.phillipgreenii.observability.alertRunbookDirs.good = ./good/rules/prom/runbooks; }
@@ -131,24 +167,63 @@ in
         done
         touch $out
       '';
-  # The good host-sleep fixture: one rule per accepted gate form passes H1-H5 (Grafana and native
-  # readers), promtool accepts every expression (C1), and the parser case table holds.
+  # The good host-sleep fixture: one rule per accepted gate form passes H1-H8 (Grafana and native
+  # readers), promtool accepts every expression (C1) and runs its sleep cases, the `--suggest` output matches
+  # the committed golden file and writes nothing, and the parser case table holds.
   alert-contract-good-sleep =
-    pkgs.runCommand "alert-contract-good-sleep" { nativeBuildInputs = [ tool ]; }
+    pkgs.runCommand "alert-contract-good-sleep"
+      {
+        nativeBuildInputs = [
+          tool
+          pkgs.prometheus.cli
+        ];
+      }
       ''
         cd ${./good-sleep}
-        for id in h1 h2 h3 h4 h5; do
+        for id in h1 h2 h3 h4 h5 h6 h7 h8 sleep; do
           alert-contract-check $id --config config-grafana.json --root .
           alert-contract-check $id --config config-prom.json --root .
         done
         alert-contract-check c1 --config config-prom.json --root .
         alert-contract-check promql-cases cases.json
+        promtool test rules rule-tests/sleep.test.yaml
+        # --suggest prints the shape-inferred class per uid, exits 0 and writes nothing.
+        cp -r ${./good-sleep} $TMPDIR/suggest && chmod -R u+w $TMPDIR/suggest
+        (cd $TMPDIR/suggest && find . | sort | xargs ls -ld > ../before.txt)
+        (cd $TMPDIR/suggest && alert-contract-check --suggest --config config-grafana.json --root . > ../suggest.out)
+        (cd $TMPDIR/suggest && find . | sort | xargs ls -ld > ../after.txt)
+        cmp $TMPDIR/before.txt $TMPDIR/after.txt || { echo "--suggest wrote files" >&2; exit 1; }
+        diff -u suggest.golden $TMPDIR/suggest.out || { echo "--suggest output differs from suggest.golden" >&2; exit 1; }
         # A PromQL syntax error in a checked expression is a usage error: exit 2.
         set +e
         alert-contract-check h3 --config syntax-error/config.json --root syntax-error 2>/dev/null
         rc=$?
         set -e
         [ "$rc" -eq 2 ] || { echo "syntax error: want exit 2, got $rc" >&2; exit 1; }
+        touch $out
+      '';
+  # The module hands a consumer the check attribute, and the check builds over the good fixture.
+  alert-host-sleep-module =
+    assert hostSleepConsumer.checks.${system} ? alert-host-sleep;
+    pkgs.runCommand "alert-host-sleep-module" { } ''
+      # ${hostSleepConsumer.checks.${system}.alert-host-sleep}
+      touch $out
+    '';
+  # ruleRoots finds a rule file of a new package with no config change: its ungated stamp-age rule
+  # fails H3-NO-GATE (and the delete file beside it raises no error).
+  alert-host-sleep-new-package =
+    pkgs.runCommand "alert-host-sleep-new-package" { nativeBuildInputs = [ tool ]; }
+      ''
+        set +e
+        err=$(alert-contract-check sleep --config ${newPackageConfig} 2>&1 >/dev/null)
+        rc=$?
+        set -e
+        [ "$rc" -eq 1 ] || { echo "want exit 1, got $rc:" >&2; printf '%s\n' "$err" >&2; exit 1; }
+        printf '%s\n' "$err" | grep -q "^H3-NO-GATE new-package-stamp-stale:" || {
+          echo "no H3-NO-GATE line:" >&2
+          printf '%s\n' "$err" >&2
+          exit 1
+        }
         touch $out
       '';
   # The harness's own mutant self-test (every shape, each with a mutant).
