@@ -1,0 +1,23 @@
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: syntax
+    folder: x
+    interval: 1m
+    rules:
+      - uid: bad-syntax
+        title: bad syntax
+        condition: C
+        for: 5m
+        noDataState: OK
+        annotations: { sleep_class: staleness, summary: s }
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            model:
+              expr: 'max(foo{{a="b"}) > 1'
+          - {
+              refId: C,
+              datasourceUid: __expr__,
+              model: { conditions: [{ evaluator: { type: gt, params: [1] } }] },
+            }

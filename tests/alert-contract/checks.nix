@@ -143,6 +143,12 @@ in
         done
         alert-contract-check c1 --config config-prom.json --root .
         alert-contract-check promql-cases cases.json
+        # A PromQL syntax error in a checked expression is a usage error: exit 2.
+        set +e
+        alert-contract-check h3 --config syntax-error/config.json --root syntax-error 2>/dev/null
+        rc=$?
+        set -e
+        [ "$rc" -eq 2 ] || { echo "syntax error: want exit 2, got $rc" >&2; exit 1; }
         touch $out
       '';
   # The harness's own mutant self-test (every shape, each with a mutant).
