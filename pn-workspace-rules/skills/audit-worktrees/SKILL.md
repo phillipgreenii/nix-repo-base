@@ -76,6 +76,7 @@ what is a removal candidate; never add a removal it did not classify.
   `human`+`worktree-review` and move on to the next candidate instead.
 - MUST invoke the `beads-lifecycle` skill before any `bd create`/`update`/`close`, and before
   applying or removing the `human`/`worktree-review` labels, per its always-on tripwire.
+  Follow the `beads-lifecycle` skill's trigger table and Read each file it names for your situation (if the skill has that table).
 - MUST run every `bd` lookup/write for a candidate from inside that candidate's own repo (its
   `repo_path`), never from an unrelated cwd — `bd` resolves its database by filesystem walk-up.
 - MUST NOT force-delete a branch (`git branch -D`, or `pnwf cleanup --force-unlanded-branch-removal`)
