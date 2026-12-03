@@ -857,8 +857,20 @@ func workspaceDoctorCmd(terminal *string) *cobra.Command {
 
 func workspaceNixCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:                "nix [-- <nix args>]",
-		Short:              "Run nix with --override-input pinned to local workspace clones (uses the terminal, or the unique sink when none is set)",
+		Use:   "nix [-- <nix args>]",
+		Short: "Run nix with --override-input pinned to local workspace clones (uses the terminal, or the unique sink when none is set)",
+		Long: `Run nix with --override-input pinned to local workspace clones.
+
+nix runs with the WORKSPACE ROOT as its directory, not the directory pn was
+invoked from, so a bare "." never names a worktree. To build or eval from a
+single-repo git worktree, pass an explicit flake ref, for example:
+
+  PG_NIX_LOG_ALLOW_UNMATCHED_OVERRIDE=1 pn workspace nix -- build --no-link \
+    'git+file:///path/to/worktree#checks.<system>.<name>'
+
+pn injects an override for every sibling repo; set
+PG_NIX_LOG_ALLOW_UNMATCHED_OVERRIDE=1 so the ones the target flake lacks are
+ignored. git+file ignores untracked files: git add new files first.`,
 		DisableFlagParsing: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			w, err := openWorkspace()
