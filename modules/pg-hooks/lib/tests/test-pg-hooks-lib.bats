@@ -183,6 +183,53 @@ teardown() {
   [ "$a" != "$b" ]
 }
 
+# --- stamp inputs -----------------------------------------------------------
+
+@test "stamp inputs default to flake.lock and flake.nix without a meta.json" {
+  run pgh_stamp_inputs "$BATS_TEST_TMPDIR/absent.json"
+  [ "$status" -eq 0 ]
+  [ "$output" = $'flake.lock\nflake.nix' ]
+}
+
+@test "stamp inputs append stampPaths to the default base list" {
+  printf '{"stampPaths":["a","b"]}\n' >"$BATS_TEST_TMPDIR/meta.json"
+  run pgh_stamp_inputs "$BATS_TEST_TMPDIR/meta.json"
+  [ "$output" = $'flake.lock\nflake.nix\na\nb' ]
+}
+
+@test "stamp inputs: an empty stampInputs keeps the default base list" {
+  printf '{"stampInputs":[],"stampPaths":[]}\n' >"$BATS_TEST_TMPDIR/meta.json"
+  run pgh_stamp_inputs "$BATS_TEST_TMPDIR/meta.json"
+  [ "$output" = $'flake.lock\nflake.nix' ]
+}
+
+@test "stamp inputs: stampInputs replaces flake.nix, stampPaths still follow" {
+  printf '{"stampInputs":["flake.lock","hooks.nix"],"stampPaths":["a"]}\n' >"$BATS_TEST_TMPDIR/meta.json"
+  run pgh_stamp_inputs "$BATS_TEST_TMPDIR/meta.json"
+  [ "$output" = $'flake.lock\nhooks.nix\na' ]
+}
+
+@test "with stampInputs, a flake.nix edit leaves the stamp alone and a hooks file edit changes it" {
+  pgh_t_track_flake_lock
+  printf '{ }\n' >hooks.nix
+  command git add hooks.nix
+  printf '{"stampInputs":["flake.lock","hooks.nix"],"stampPaths":[]}\n' >"$BATS_TEST_TMPDIR/meta.json"
+  local -a inputs
+  mapfile -t inputs < <(pgh_stamp_inputs "$BATS_TEST_TMPDIR/meta.json")
+  local before after_flake after_hooks
+  before="$(pgh_stamp "${inputs[@]}")"
+
+  printf '{ unrelated = 1; }\n' >flake.nix
+  command git add flake.nix
+  after_flake="$(pgh_stamp "${inputs[@]}")"
+  [ "$after_flake" = "$before" ]
+
+  printf '{ a = 1; }\n' >hooks.nix
+  command git add hooks.nix
+  after_hooks="$(pgh_stamp "${inputs[@]}")"
+  [ "$after_hooks" != "$before" ]
+}
+
 # --- staleness --------------------------------------------------------------
 
 # Bundle recorded against a stamp that no longer matches the index.

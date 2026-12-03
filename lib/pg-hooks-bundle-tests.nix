@@ -606,6 +606,26 @@ in
     };
   };
 
+  "test meta.json stampInputs is empty by default and names flake.lock plus hooksFile when set" = {
+    expr = {
+      default = (bundleOf enabled).bundleData.meta.stampInputs;
+      set =
+        (bundleOf (evalFixture {
+          precommit = {
+            bundle.enable = true;
+            hooksFile = "nix/pre-commit.nix";
+          };
+        })).bundleData.meta.stampInputs;
+    };
+    expected = {
+      default = [ ];
+      set = [
+        "flake.lock"
+        "nix/pre-commit.nix"
+      ];
+    };
+  };
+
   "test devShell shellHook performs no install" = {
     expr = {
       defaulted = defaulted.devShells.${system}.default.shellHook;

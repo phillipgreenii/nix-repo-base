@@ -41,6 +41,8 @@ type hbBundleOpts struct {
 	Gen        string // default gen-1
 	Overrides  []HookOverride
 	StampPaths []string
+	// StampInputs replaces the default flake.lock and flake.nix base list in meta.json.
+	StampInputs []string
 	// Stamp overrides the recorded stamp (default: the current one).
 	Stamp string
 	// ClonePath overrides the recorded clone_path (default: the common dir).
@@ -64,6 +66,11 @@ func writeFakeBundle(t *testing.T, dir string, o hbBundleOpts) string {
 		}
 	}
 	meta := map[string]any{"repo": "", "stampPaths": o.StampPaths, "stages": []string{"pre-commit"}}
+	baseInputs := []string{"flake.lock", "flake.nix"}
+	if len(o.StampInputs) > 0 {
+		meta["stampInputs"] = o.StampInputs
+		baseInputs = o.StampInputs
+	}
 	b, _ := json.Marshal(meta)
 	writeFile(t, filepath.Join(bundle, "meta.json"), string(b))
 
@@ -71,7 +78,7 @@ func writeFakeBundle(t *testing.T, dir string, o hbBundleOpts) string {
 	stamp := o.Stamp
 	if stamp == "" {
 		var err error
-		stamp, err = hookStamp(t.Context(), top, append([]string{"flake.lock", "flake.nix"}, o.StampPaths...))
+		stamp, err = hookStamp(t.Context(), top, append(append([]string{}, baseInputs...), o.StampPaths...))
 		if err != nil {
 			t.Fatal(err)
 		}

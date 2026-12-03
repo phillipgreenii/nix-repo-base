@@ -321,13 +321,13 @@ claim_generation() {
 # write_source_json <gen dir>
 write_source_json() {
   local gdir=$1 stamp built_at ov name path head dirty overrides='[]' tmp
-  local -a inputs=(flake.lock flake.nix)
+  local -a inputs=()
   local p
   while IFS= read -r p; do
     if [[ -n $p ]]; then
       inputs+=("$p")
     fi
-  done < <(jq -r '.stampPaths[]?' "$BUNDLE/meta.json" 2>/dev/null || true)
+  done < <(pgh_stamp_inputs "$BUNDLE/meta.json")
   if [[ -n $TOP ]]; then
     stamp=$(
       cd "$TOP" || exit 1

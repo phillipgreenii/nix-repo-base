@@ -322,3 +322,24 @@ func TestReadHookBundleState_WorktreeDefinitionsDifferFromSharedBundle(t *testin
 	}
 	wantState(t, dir, HookBundlePresent)
 }
+
+// With stampInputs in meta.json (a repo that sets hooksFile), an edit to
+// flake.nix must not stale the bundle, while an edit to the hooks file or
+// flake.lock must.
+func TestReadHookBundleState_StampInputsReplaceFlakeNix(t *testing.T) {
+	t.Parallel()
+	dir := hbRepo(t)
+	writeFile(t, filepath.Join(dir, "hooks.nix"), "{}\n")
+	runGitT(t, dir, "add", "hooks.nix")
+	runGitT(t, dir, "commit", "-q", "-m", "hooks")
+	writeFakeBundle(t, dir, hbBundleOpts{StampInputs: []string{"flake.lock", "hooks.nix"}})
+	wantState(t, dir, HookBundlePresent)
+
+	writeFile(t, filepath.Join(dir, "flake.nix"), "{ unrelated = 1; }\n")
+	runGitT(t, dir, "add", "flake.nix")
+	wantState(t, dir, HookBundlePresent)
+
+	writeFile(t, filepath.Join(dir, "hooks.nix"), "{ a = 1; }\n")
+	runGitT(t, dir, "add", "hooks.nix")
+	wantState(t, dir, HookBundleStale)
+}

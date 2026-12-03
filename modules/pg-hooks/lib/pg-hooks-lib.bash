@@ -234,6 +234,23 @@ pgh_stamp() {
   printf '%s\n' "$listing" | git hash-object --stdin
 }
 
+# pgh_stamp_inputs <meta.json>: prints the stamp inputs, one per line. The base
+# list is meta.json `stampInputs` (written when a repo sets `hooksFile`, so an
+# unrelated flake.nix edit does not stale the bundle), else `flake.lock` and
+# `flake.nix`; meta.json `stampPaths` follow. An absent or unreadable meta.json
+# gives the default base list.
+pgh_stamp_inputs() {
+  local meta=${1-}
+  if [[ -f $meta ]] && jq -e '(.stampInputs // []) | length > 0' "$meta" >/dev/null 2>&1; then
+    jq -r '.stampInputs[]' "$meta" 2>/dev/null
+  else
+    printf 'flake.lock\nflake.nix\n'
+  fi
+  if [[ -f $meta ]]; then
+    jq -r '.stampPaths[]?' "$meta" 2>/dev/null || true
+  fi
+}
+
 # --- messages (spec 5.4, 4.3, 4.5) -----------------------------------------
 
 # pgh_flake_dir <canonical>: where `nix run .#install-pre-commit-hooks` must run:
@@ -460,13 +477,13 @@ pgh_stale_check() {
   recorded=$(jq -r '.stamp // ""' "$src" 2>/dev/null) || recorded=""
   built_at=$(jq -r '.built_at // "unknown"' "$src" 2>/dev/null) || built_at="unknown"
   repo=""
-  local -a inputs=(flake.lock flake.nix)
+  local -a inputs=()
   if [[ -f $meta ]]; then
     repo=$(jq -r '.repo // ""' "$meta" 2>/dev/null) || repo=""
-    while IFS= read -r p; do
-      [[ -n $p ]] && inputs+=("$p")
-    done < <(jq -r '.stampPaths[]?' "$meta" 2>/dev/null)
   fi
+  while IFS= read -r p; do
+    [[ -n $p ]] && inputs+=("$p")
+  done < <(pgh_stamp_inputs "$meta")
   if [[ -z $repo ]]; then
     repo=$(pgh_repo_name) || repo="unknown"
   fi

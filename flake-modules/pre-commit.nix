@@ -187,6 +187,20 @@ in
         Recorded in the bundle's `meta.json`.
       '';
     };
+    hooksFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "nix/pre-commit.nix";
+      description = ''
+        Repo-relative path of the file that holds this repo's `phillipgreenii.pre-commit`
+        settings. When set, the hook bundle's staleness stamp hashes `flake.lock` and this
+        file instead of `flake.lock` and `flake.nix`, so an edit to `flake.nix` that does not
+        touch the hook settings leaves the bundle current. Every hook setting that lives in
+        the repo MUST be in this file (or another path in `stampPaths`): a setting left in
+        `flake.nix` can change the hooks without changing the stamp. Default `null` keeps
+        `flake.nix` in the stamp. Recorded in the bundle's `meta.json` as `stampInputs`.
+      '';
+    };
     bundle.enable = lib.mkOption {
       type = lib.types.bool;
       default = true;
@@ -572,6 +586,11 @@ in
         # Empty: the runner and CLI fall back to the canonical clone's basename.
         repo = "";
         inherit (topLevelCfg) stampPaths;
+        # Empty means the default base list (flake.lock, flake.nix).
+        stampInputs = lib.optionals (topLevelCfg.hooksFile != null) [
+          "flake.lock"
+          topLevelCfg.hooksFile
+        ];
         stages = stageNames;
       };
 

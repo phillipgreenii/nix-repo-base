@@ -248,19 +248,26 @@ func readHookSource(path string) (hookSourceJSON, bool) {
 	return s, true
 }
 
-// hookStampPaths reads meta.json's stampPaths (nil when absent).
-func hookStampPaths(bundle string) []string {
+// hookStampInputs lists the stamp inputs for a bundle: meta.json's stampInputs
+// (written when a repo sets hooksFile), else flake.lock and flake.nix, followed
+// by meta.json's stampPaths. It matches pgh_stamp_inputs in pg-hooks-lib.bash.
+func hookStampInputs(bundle string) []string {
+	base := []string{"flake.lock", "flake.nix"}
 	data, err := os.ReadFile(filepath.Join(bundle, "meta.json"))
 	if err != nil {
-		return nil
+		return base
 	}
 	var m struct {
-		StampPaths []string `json:"stampPaths"`
+		StampInputs []string `json:"stampInputs"`
+		StampPaths  []string `json:"stampPaths"`
 	}
 	if json.Unmarshal(data, &m) != nil {
-		return nil
+		return base
 	}
-	return m.StampPaths
+	if len(m.StampInputs) > 0 {
+		base = m.StampInputs
+	}
+	return append(append([]string{}, base...), m.StampPaths...)
 }
 
 // hookStamp computes the staleness stamp (spec 4.5):
@@ -496,7 +503,7 @@ func hookBundleStale(ctx context.Context, info *HookBundleInfo, c hookGitContext
 	if !haveSrc || c.Top == "" {
 		return false
 	}
-	inputs := append([]string{"flake.lock", "flake.nix"}, hookStampPaths(info.Bundle)...)
+	inputs := hookStampInputs(info.Bundle)
 	cur, err := hookStamp(ctx, c.Top, inputs)
 	if err == nil && cur != "" && cur != "unknown" && cur != src.Stamp {
 		info.StampDiffers = true

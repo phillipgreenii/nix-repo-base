@@ -211,14 +211,12 @@ compute_stale() {
   ST_NOTES=""
   [[ -f $src && -n $PGH_TOP ]] || return 1
   recorded=$(jq -r '.stamp // ""' "$src" 2>/dev/null) || recorded=""
-  local inputs=(flake.lock flake.nix)
-  if [[ -f $meta ]]; then
-    while IFS= read -r p; do
-      if [[ -n $p ]]; then
-        inputs+=("$p")
-      fi
-    done < <(jq -r '.stampPaths[]?' "$meta" 2>/dev/null)
-  fi
+  local inputs=()
+  while IFS= read -r p; do
+    if [[ -n $p ]]; then
+      inputs+=("$p")
+    fi
+  done < <(pgh_stamp_inputs "$meta")
   current=$(
     cd "$PGH_TOP" 2>/dev/null || exit 0
     pgh_stamp "${inputs[@]}"

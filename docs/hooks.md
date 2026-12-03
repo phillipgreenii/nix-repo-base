@@ -491,7 +491,7 @@ prek-config.json          the rendered prek config (embeds hook store paths, whi
 stages.json               stage -> [{ id, reason }]
 fixers.json               the resolved, ordered fixer list
 hook-kinds.json           hook id -> "fix" | "check" (for pg-hooks run --only)
-meta.json                 { repo, stampPaths, stages }
+meta.json                 { repo, stampPaths, stampInputs, stages }
 ```
 
 Per clone, in the git common directory:
@@ -618,7 +618,8 @@ Each repo configures hooks in its `flake.nix` through `phillipgreenii.pre-commit
 | `excludes`             | Path excludes (prek regexes).                                                                                                                                       |
 | `fixers`               | Extra fixers for `pg-hooks fix`: `{ name, command, mode, includes, excludes, after, before }`.                                                                      |
 | `hookKinds`            | `{ hook-id = "fix" \| "check"; }` for every hook added via `extraHooks` (base hooks are pre-classified); an unclassified enabled hook fails evaluation.             |
-| `stampPaths`           | Repo-relative paths hashed into the stamp in addition to `flake.lock` and `flake.nix`.                                                                              |
+| `stampPaths`           | Repo-relative paths hashed into the stamp in addition to the base inputs (`flake.lock` and `flake.nix`, or `flake.lock` and `hooksFile`).                           |
+| `hooksFile`            | Repo-relative file holding the repo's `phillipgreenii.pre-commit` settings. When set, the stamp hashes it instead of `flake.nix` (see [Staleness](#staleness)).     |
 | `bundle.enable`        | Render the bundle and make `install-pre-commit-hooks` install it. Default `true` (ADR 0032); `false` installs no hooks (the installer prints a notice and exits 0). |
 | `driftGuard.enable`    | Contribute the `hook-drift-guard` flake check (see [Drift guard](#drift-guard)). Default `false`.                                                                   |
 | `driftGuard.allowlist` | Explicit exceptions to the drift guard: `{ path, categories, reason }`, all three mandatory.                                                                        |
@@ -631,7 +632,9 @@ unresolvable anchor, or both `after` and `before`; a fixer carrying a stage; and
 whose `entry` invokes `pg-hooks fix` or `pre-commit-fix`. An unknown stage name is rejected by
 git-hooks.nix's own stage type.
 
-Hook definitions that arrive through `flake.lock` need no `stampPaths`; repo-base itself lists
+Hook definitions that arrive through `flake.lock` need no `stampPaths`. A repo whose `flake.nix` changes
+often for reasons unrelated to hooks SHOULD move its `phillipgreenii.pre-commit` block into a file
+and set `hooksFile` to it, so those edits do not mark the bundle stale; repo-base itself lists
 `flake-modules/pre-commit.nix`, `modules/pg-git-check-identity` and
 `modules/pg-check-grafana-alert-uids` because its hooks live in the repo.
 
