@@ -149,8 +149,9 @@ build) MAY exist only inside a background pass, never on the request path.
 Requirements:
 
 - A daemon MUST use `scrapesnap.Poller` from
-  `github.com/phillipgreenii/x/scrapesnap` for values that need live collection, and MUST NOT call
-  `scrapesnap.Bounded` from a scrape handler or callback, and MUST publish the
+  `github.com/phillipgreenii/x/scrapesnap` for values that need live collection, and MUST NOT do
+  live collection from a scrape handler or callback: the scrape serves cached values only, and
+  collection belongs in the Poller's background pass (ADR 0048). It MUST publish the
   freshness series the package provides, so a stale snapshot is visible.
 - Every root package (one that mounts a `/metrics` handler or registers a gauge callback) MUST carry
   a `scrapetest` test that proves the scrape returns within its deadline while the builder is stuck.
