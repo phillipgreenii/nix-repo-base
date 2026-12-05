@@ -95,6 +95,48 @@ func TestRootCheckUsesTheRootSpool(t *testing.T) {
 	}
 }
 
+// rootCheckRig is a check rig acting as root with stand-in spool and log
+// directories. The log directory ownership check uses the real stat, so a
+// non-root test process always sees the log-dir line fail; the assertions
+// below therefore target the telemetry (spool) side of the check only.
+func rootCheckRig(t *testing.T, rootConfig string) *checkRig {
+	t.Helper()
+	c := newCheckRig(t, "nix", "darwin-rebuild")
+	c.d.Euid = 0
+	base := t.TempDir()
+	c.d.RootLogDir = filepath.Join(base, "log")
+	c.d.RootSpoolDir = filepath.Join(base, "spool")
+	c.d.SpoolOwner = func(os.FileInfo) (int, bool) { return 0, true }
+	c.rootConfig(t, rootConfig)
+	return c
+}
+
+// A direct root --check has no shim-provided flag; it must resolve the root
+// spool from the root configuration like the shim does.
+func TestRootCheckWithRootSpoolConfigResolvesTheRootSpool(t *testing.T) {
+	c := rootCheckRig(t, `{"rootSpool":true}`)
+	_, out := c.check(t)
+	wantLines(t, out, "spool-dir: "+c.d.RootSpoolDir+" (from root) (writable: yes)", "shim: root-run: would wrap (enabled by rootSpool)")
+	if strings.Contains(out, "telemetry: disabled") {
+		t.Errorf("root check judged itself disabled:\n%s", out)
+	}
+	if strings.Contains(out, "telemetry=fail") {
+		// telemetry may only fail through the log-dir line (real-stat ownership).
+		if !strings.Contains(out, "log-dir: ") || !strings.Contains(out, "writable: no") {
+			t.Errorf("telemetry failed for an unexpected reason:\n%s", out)
+		}
+	}
+}
+
+func TestRootCheckWithoutRootSpoolConfigStaysDisabled(t *testing.T) {
+	c := rootCheckRig(t, `{"verbs":["run"]}`)
+	code, out := c.check(t)
+	if code != 1 {
+		t.Errorf("code = %d\n%s", code, out)
+	}
+	wantLines(t, out, "telemetry: disabled (root telemetry not requested)")
+}
+
 func TestSpoolRolesCarryTheContractModes(t *testing.T) {
 	for _, c := range []struct {
 		role      spool.Role

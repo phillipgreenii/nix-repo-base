@@ -662,6 +662,14 @@ func (r *runner) check(opts config.Options) int {
 		fmt.Fprintf(r.Stdout, "telemetry: disabled (%s)\n", why)
 		healthy = false
 	}
+	// The shim opts a root run into the root spool from the root configuration
+	// (shim.go); a direct root --check has no such flag, so judge the same
+	// resolution the shim would make.
+	if r.Euid == 0 && !opts.RootSpool {
+		if rc, why := r.loadRootConfig(); why == "" && rc.RootSpool {
+			opts.RootSpool = true
+		}
+	}
 	res := config.Resolve(config.Inputs{Opts: opts, Getenv: r.getenv, Euid: r.Euid, Home: r.Home, ReadFile: r.ReadFile, RootSpoolDir: r.RootSpoolDir})
 	if res.Off != "" {
 		fmt.Fprintf(r.Stdout, "telemetry: disabled (%s)\n", res.Off)
