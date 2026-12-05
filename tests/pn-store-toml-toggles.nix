@@ -15,6 +15,16 @@ let
         (
           { lib, ... }:
           {
+            # mkRemovedOptionModule reports through assertions.
+            options.assertions = lib.mkOption {
+              type = lib.types.listOf lib.types.unspecified;
+              default = [ ];
+            };
+          }
+        )
+        (
+          { lib, ... }:
+          {
             options.home = {
               packages = lib.mkOption {
                 type = lib.types.listOf lib.types.anything;
