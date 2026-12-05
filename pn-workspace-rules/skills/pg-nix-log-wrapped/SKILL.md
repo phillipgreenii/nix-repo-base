@@ -229,11 +229,12 @@ It exits 3 (results still printed, warning on stderr) when a 1 h window still hi
 the answer may be truncated; narrow the query then. Its source is `modules/pg-tempo-search`.
 
 Without the helper, a raw call MUST look like this (`start`/`end` in epoch seconds, at most 168 h
-apart; `spss` at most 100):
+apart; `spss` at most 100). Run `date +%s` first and type its printed value as `end`, and that
+value minus 86400 as `start`; the numbers below are placeholders:
 
 ```sh
-END=$(date +%s); START=$((END - 86400))
-curl -sG "http://127.0.0.1:3200/api/search?start=$START&end=$END&limit=1000&spss=100" \
+date +%s
+curl -sG "http://127.0.0.1:3200/api/search?start=1767000000&end=1767086400&limit=1000&spss=100" \
   --data-urlencode 'q={ resource.service.name = "pg-nix-log-wrapped" && name = "nix.build" }'
 ```
 

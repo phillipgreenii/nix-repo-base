@@ -162,18 +162,28 @@ workspace workforest add <branch> --repos a,b` gets its own filtered
      Compute it once, alongside `land-plan`:
 
      ```bash
-     set_count=$(env -u PN_WORKSPACE_ROOT pn workspace info --json | jq '.repos | length')
-     canonical_root=$(pnwf resolve | jq -r '.canonical_root')
-     canonical_count=$(PN_WORKSPACE_ROOT="$canonical_root" pn workspace info --json | jq '.repos | length')
-     is_subset=$([ "$set_count" -lt "$canonical_count" ] && echo true || echo false)
+     env -u PN_WORKSPACE_ROOT pn workspace info --json | jq '.repos | length'
+     pnwf resolve | jq -r '.canonical_root'
      ```
+
+     The first command prints the set's repo count and the second prints the
+     canonical workspace root. Re-run the count against that root, typing the
+     printed root as a literal path:
+
+     ```bash
+     PN_WORKSPACE_ROOT=/path/printed/above pn workspace info --json | jq '.repos | length'
+     ```
+
+     The set is a subset when the first printed count is strictly less than the
+     second. Carry that as the literal `true` or `false` into the classifier
+     below (`--argjson subset true` or `--argjson subset false`).
 
    - **Classify in the same pass as step 5.** Extend that step's jq classifier
      with a second exemption branch, gated on `$subset` in addition to
      `$inset`:
 
      ```bash
-     pn workspace doctor --json | jq -r --arg landing "$landing" --argjson subset "$is_subset" '
+     pn workspace doctor --json | jq -r --arg landing "$landing" --argjson subset false '
        ($landing | split("\n") | map(select(length > 0))) as $L
        | (.mode == "worktree") as $inset
        | "mode=\(.mode)",
