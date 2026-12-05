@@ -39,17 +39,15 @@ wrapper only if `wrapper_path` resolves (after symlinks) into `/nix/store`; ther
 override. A relative `spool_dir` or `--otel-spool-dir` leaves telemetry off, and doctor warns about
 it.
 
-The retired endpoint settings (`--otlp-endpoint`, `OTEL_EXPORTER_OTLP_ENDPOINT`, the file's
-`endpoint` key) no longer enable anything. Each prints one deprecation line on stderr
-(`pn: telemetry: ...`, always, also when not a terminal); `--otlp-endpoint` stays accepted as a no-op
-for one release.
+The retired endpoint settings (`OTEL_EXPORTER_OTLP_ENDPOINT`, the file's `endpoint` key) enable
+nothing and print nothing; the old endpoint flag was removed and is now an unknown flag.
 
 When telemetry is on and `wrapper_path` is an executable file, the long-running nix calls
 (`build`, `apply`, `flake-check`, `format`, `nix`, the propagate step of `update`, and `tree`'s lock
 call) run as `pg-nix-log-wrapped --traceparent TP --otel-spool-dir DIR --log-dir DIR -- <command>`
 (`sudo <wrapper> ... -- <command>` for the exact `sudo darwin-rebuild|nixos-rebuild|nix` form, without
 `--log-dir`; the root wrapper ignores the spool directory value, `--otel-spool-dir` only enables it, and it
-always writes to its own root spool). pn never passes `--otlp-endpoint`. Probes, `sudo nix-store`, any other `sudo` form and a `build_command` such as `sh -c ...`
+always writes to its own root spool). Probes, `sudo nix-store`, any other `sudo` form and a `build_command` such as `sh -c ...`
 run unwrapped, as does everything when the wrapper is missing or telemetry is off. The command's own
 arguments, including every `--override-input`, reach it unchanged, and the dry-run option (`ShowNixCommandsOnly`, library only)
 prints the unwrapped command (ADR 0028).

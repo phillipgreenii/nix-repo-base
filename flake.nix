@@ -2759,15 +2759,7 @@
                     rootSpool = true;
                   };
                 };
-                onEndpointOnly = darwinEval [
-                  {
-                    phillipgreenii.pg-nix-shim = {
-                      enable = true;
-                      rootEndpoint = "http://127.0.0.1:4318";
-                    };
-                  }
-                ];
-                onBoth = darwinEval [
+                removedEndpoint = darwinEval [
                   {
                     phillipgreenii.pg-nix-shim = {
                       enable = true;
@@ -2866,7 +2858,7 @@
                 throw "home module did not write shim.toml for extraVerbs"
               else if
                 off.config.environment.etc != { }
-                || off.config.assertions != [ ]
+                || failed off != [ ]
                 ||
                   off.config.environment.systemPath != lib.concatStringsSep ":" [
                     "$HOME/.nix-profile/bin"
@@ -2891,17 +2883,10 @@
                 throw "unexpected rendered /etc/pg-nix-shim.json text for rootSpool only"
               else if on.config.warnings != [ ] then
                 throw "rootSpool only must not warn"
-              else if onEndpointOnly.config.environment.etc."pg-nix-shim.json".text != ''{"rootSpool":true}'' then
-                throw "deprecated rootEndpoint alone must render rootSpool = true and no endpoint"
               else if
-                lib.length onEndpointOnly.config.warnings != 1
-                || !(lib.hasInfix "rootEndpoint is deprecated" (lib.head onEndpointOnly.config.warnings))
+                !(hasMsg "pg-nix-shim.rootEndpoint was removed" removedEndpoint) || !(throws removedEndpoint)
               then
-                throw "deprecated rootEndpoint must emit exactly one deprecation warning"
-              else if onBoth.config.environment.etc."pg-nix-shim.json".text != ''{"rootSpool":true}'' then
-                throw "rootSpool plus rootEndpoint must render rootSpool = true only"
-              else if lib.length onBoth.config.warnings != 1 then
-                throw "rootSpool plus rootEndpoint must still warn about rootEndpoint"
+                throw "setting the removed rootEndpoint must fail evaluation with the removal message"
               else if
                 etcJson onVerbs != {
                   rootSpool = true;
@@ -2910,7 +2895,7 @@
               then
                 throw "unexpected /etc/pg-nix-shim.json content with extraVerbs"
               else if onNoEndpoint.config.environment.etc."pg-nix-shim.json".text != "{}" then
-                throw "neither rootSpool nor rootEndpoint must render no spool key"
+                throw "rootSpool unset must render no spool key"
               else if onNoEndpoint.config.warnings != [ ] then
                 throw "neither option set must not warn"
               else if failed on != [ ] || !(forced on) then
@@ -3077,8 +3062,8 @@
             #     whether telemetry.enable is true OR false (no install gate);
             #   * `enabled` mirrors telemetry.enable (true / false);
             #   * spool_dir is rendered only when set;
-            #   * the deprecated endpoint option is accepted, warned about and
-            #     never rendered.
+            #   * the removed endpoint option fails evaluation with a message
+            #     naming spool_dir.
             # Same narrow-stub shape as pg-go-mutate-tui-config-rendered above.
             # TEMPORARY STUB: until Phase 3 (pg2-kqrrs.7) adds
             # pg-nix-log-wrapped to overlays.default, a placeholder
@@ -3131,6 +3116,13 @@
                           default = [ ];
                         };
                       }
+                      {
+                        # mkRemovedOptionModule reports through assertions.
+                        options.assertions = pkgs.lib.mkOption {
+                          type = pkgs.lib.types.listOf pkgs.lib.types.unspecified;
+                          default = [ ];
+                        };
+                      }
                       ./home/pn/default.nix
                       {
                         config.phillipgreenii.pn = {
@@ -3150,10 +3142,11 @@
                   spool_dir = "/tmp/custom-spool";
                 };
                 noSpoolDir = mkEval pkgsWithOverlay { enable = true; };
-                deprecated = mkEval pkgsWithOverlay {
+                removedEndpoint = mkEval pkgsWithOverlay {
                   enable = true;
                   endpoint = "http://127.0.0.1:4318";
                 };
+                failedMsgs = e: map (a: a.message) (pkgs.lib.filter (a: !a.assertion) e.config.assertions);
                 # Off is a RUNTIME state: the wrapper is still installed and the
                 # file is still written, with enabled = false.
                 off = mkEval pkgsWithOverlay { enable = false; };
@@ -3161,7 +3154,6 @@
                 tomlOf = e: e.config.home.file.".config/pn/telemetry.toml".source;
                 tomlSource = tomlOf on;
                 noSpoolDirToml = tomlOf noSpoolDir;
-                deprecatedToml = tomlOf deprecated;
                 offToml = tomlOf off;
                 defaultsToml = tomlOf defaults;
               in
@@ -3177,10 +3169,19 @@
                 throw "phillipgreenii.pn must NOT install pg-nix-shim unconditionally"
               else if !(pkgs.lib.elem "pg-reconcile-repo" (pkgNames defaults)) then
                 throw "phillipgreenii.pn must install pg-reconcile-repo (reconcile-repo skill step 4)"
-              else if on.config.warnings != [ ] || noSpoolDir.config.warnings != [ ] then
-                throw "telemetry must not warn when the deprecated endpoint is unset"
-              else if builtins.length deprecated.config.warnings != 1 then
-                throw "setting the deprecated telemetry.endpoint must emit exactly one warning"
+              else if
+                on.config.warnings != [ ]
+                || noSpoolDir.config.warnings != [ ]
+                || failedMsgs on != [ ]
+                || failedMsgs noSpoolDir != [ ]
+              then
+                throw "telemetry must not warn or fail an assertion when the removed endpoint is unset"
+              else if
+                !(builtins.any (
+                  m: pkgs.lib.hasInfix "telemetry.endpoint was removed" m && pkgs.lib.hasInfix "spool_dir" m
+                ) (failedMsgs removedEndpoint))
+              then
+                throw "setting the removed telemetry.endpoint must fail an assertion naming spool_dir"
               else if !(off.config.home.file ? ".config/pn/telemetry.toml") then
                 throw "telemetry.enable = false must still render ~/.config/pn/telemetry.toml (runtime switch)"
               else
@@ -3189,7 +3190,6 @@
                     inherit
                       tomlSource
                       noSpoolDirToml
-                      deprecatedToml
                       offToml
                       defaultsToml
                       wrapperExe
@@ -3215,13 +3215,6 @@
                       exit 1
                     fi
                     grep -qxF "wrapper_path = \"$wrapperExe\"" "$noSpoolDirToml"
-                    echo --- deprecated endpoint
-                    cat "$deprecatedToml"
-                    if grep -q '^endpoint' "$deprecatedToml"; then
-                      echo "deprecated endpoint must not be rendered" >&2
-                      exit 1
-                    fi
-                    grep -qxF 'enabled = true' "$deprecatedToml"
                     touch "$out"
                   '';
 

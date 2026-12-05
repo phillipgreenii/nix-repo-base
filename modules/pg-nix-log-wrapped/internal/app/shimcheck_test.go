@@ -151,22 +151,21 @@ func (c *checkRig) rootConfig(t *testing.T, body string) string {
 
 func TestCheckShimRootConfigStoreSymlink(t *testing.T) {
 	c := newCheckRig(t, "nix", "darwin-rebuild")
-	cfg := c.rootConfig(t, `{"rootEndpoint":"http://127.0.0.1:4318"}`)
+	cfg := c.rootConfig(t, `{"rootSpool":true}`)
 	code, out := c.check(t)
 	if code != 0 {
 		t.Fatalf("code = %d\n%s", code, out)
 	}
 	wantLines(t, out,
 		"shim: root-config: "+c.d.RootConfigPath+" -> "+cfg+" (store regular file)",
-		"shim: root-run: would wrap (enabled by rootEndpoint (deprecated))")
+		"shim: root-run: would wrap (enabled by rootSpool)")
 }
 
 func TestCheckShimRootEnableKeyFound(t *testing.T) {
 	for _, tc := range []struct{ body, want string }{
 		{`{"rootSpool":true}`, "shim: root-run: would wrap (enabled by rootSpool)"},
-		{`{"rootSpool":true,"rootEndpoint":"http://x"}`, "shim: root-run: would wrap (enabled by rootSpool (rootEndpoint also present, deprecated))"},
-		{`{"rootEndpoint":"http://x"}`, "shim: root-run: would wrap (enabled by rootEndpoint (deprecated))"},
-		{`{"rootSpool":false}`, "shim: root-run: would pass through (root configuration has neither rootSpool nor rootEndpoint)"},
+		{`{"rootEndpoint":"http://x"}`, "shim: root-run: would pass through (root configuration does not set rootSpool)"},
+		{`{"rootSpool":false}`, "shim: root-run: would pass through (root configuration does not set rootSpool)"},
 		{`not json`, "shim: root-run: would pass through (root configuration malformed)"},
 	} {
 		c := newCheckRig(t, "nix", "darwin-rebuild")
@@ -180,7 +179,7 @@ func TestCheckShimRootConfigCopy(t *testing.T) {
 	c := newCheckRig(t, "nix", "darwin-rebuild")
 	// A regular file copy outside the store prefix: present, but not a store symlink.
 	copyPath := filepath.Join(t.TempDir(), "pg-nix-shim.json")
-	mustWrite(t, copyPath, `{"rootEndpoint":"http://x"}`)
+	mustWrite(t, copyPath, `{"rootSpool":true}`)
 	c.d.RootConfigPath = copyPath
 	c.d.StorePrefix = t.TempDir()
 	_, out := c.check(t)
@@ -189,11 +188,11 @@ func TestCheckShimRootConfigCopy(t *testing.T) {
 		"shim: root-run: would pass through (root configuration is not under the store prefix)")
 }
 
-func TestCheckShimRootConfigWithoutEndpoint(t *testing.T) {
+func TestCheckShimRootConfigWithoutRootSpool(t *testing.T) {
 	c := newCheckRig(t, "nix", "darwin-rebuild")
 	c.rootConfig(t, `{"verbs":["run"]}`)
 	_, out := c.check(t)
-	wantLines(t, out, "shim: root-run: would pass through (root configuration has neither rootSpool nor rootEndpoint)")
+	wantLines(t, out, "shim: root-run: would pass through (root configuration does not set rootSpool)")
 }
 
 func TestCheckShimAllowlistAdditions(t *testing.T) {
@@ -214,7 +213,7 @@ func TestCheckShimAllowlistAdditions(t *testing.T) {
 		c := newCheckRig(t, "nix", "darwin-rebuild")
 		c.d.Euid = 0
 		c.setEnv("PG_NIX_SHIM_VERBS", "run")
-		c.rootConfig(t, `{"rootEndpoint":"http://x","verbs":["fmt"]}`)
+		c.rootConfig(t, `{"rootSpool":true,"verbs":["fmt"]}`)
 		_, out := c.check(t)
 		line := lineWith(out, "shim: allowlist:")
 		if !strings.Contains(line, "nix fmt") || strings.Contains(line, "nix run") {

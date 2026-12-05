@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -84,12 +83,9 @@ func assertS38WrapperArgvRewrite(t *testing.T, wsRoot string, env []string) {
 		t.Errorf("S38: wrapper argv does not start with a valid --traceparent: %q", wrapper)
 	}
 	// wrapper[3] is the spool directory pn was given (a temporary path only
-	// known at run time, see expandSpoolDir); pn never passes --otlp-endpoint.
+	// known at run time, see expandSpoolDir).
 	if wrapper[2] != "--otel-spool-dir" || !filepath.IsAbs(wrapper[3]) || filepath.Base(wrapper[3]) != "otel-spool" {
 		t.Errorf("S38: wrapper argv has no absolute --otel-spool-dir after the traceparent: %q", wrapper)
-	}
-	if slices.Contains(wrapper, "--otlp-endpoint") {
-		t.Errorf("S38: pn passed the retired --otlp-endpoint: %q", wrapper)
 	}
 	wantTail := []string{
 		"--log-dir", filepath.Join(envValue(env, "XDG_STATE_HOME"), "pn", "nix-logs"),
@@ -121,8 +117,8 @@ func assertUnwrappedBuild(t *testing.T, scenario, wsRoot string) {
 // assertS48SpoolDefaultPath: with telemetry enabled and no other setting, one
 // pn run leaves valid OTLP-JSON trace and metric files under
 // $XDG_STATE_HOME/otel-spool and prints nothing on stderr; the same run with
-// --no-telemetry writes nothing; a leftover telemetry.toml endpoint key prints
-// exactly one deprecation notice and nothing else.
+// --no-telemetry writes nothing; a leftover telemetry.toml endpoint key is
+// inert and prints nothing.
 func assertS48SpoolDefaultPath(t *testing.T, wsRoot, pnBin string, env []string, last scenarioResult) {
 	t.Helper()
 	if last.ExitCode != 0 || len(last.Stderr) != 0 {
@@ -159,14 +155,13 @@ func assertS48SpoolDefaultPath(t *testing.T, wsRoot, pnBin string, env []string,
 		t.Errorf("S48: disabled run wrote under XDG_STATE_HOME: %v", entries)
 	}
 
-	// A leftover endpoint key: exactly one notice, still no stray output.
+	// A leftover endpoint key is inert: no notice, no stray output.
 	cfg := filepath.Join(envValue(env, "XDG_CONFIG_HOME"), "pn", "telemetry.toml")
 	if err := os.WriteFile(cfg, []byte("enabled = false\nendpoint = \"http://127.0.0.1:1\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	res = runCommand(t, pnBin, wsRoot, []string{"workspace", "init"}, off)
-	lines := strings.Split(strings.TrimSpace(string(res.Stderr)), "\n")
-	if res.ExitCode != 0 || len(lines) != 1 || !strings.HasPrefix(lines[0], "pn: telemetry: ") || !strings.Contains(lines[0], "endpoint") {
-		t.Errorf("S48: leftover endpoint key: exit=%d stderr=%q, want exactly one pn: telemetry: notice", res.ExitCode, res.Stderr)
+	if res.ExitCode != 0 || len(res.Stderr) != 0 {
+		t.Errorf("S48: leftover endpoint key: exit=%d stderr=%q, want 0 and empty", res.ExitCode, res.Stderr)
 	}
 }

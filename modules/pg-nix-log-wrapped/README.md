@@ -115,13 +115,9 @@ system; this file decides whether it emits. `OTEL_EXPORTER_OTLP_ENDPOINT` and an
 longer enable anything. `PG_NIX_LOG_DISABLE=1` and `OTEL_SDK_DISABLED=true` still force it off
 first. Files are mode 0600 in 0700 directories.
 
-`--otlp-endpoint` is deprecated: a wrapper that receives it prints one notice to stderr and
-otherwise ignores it.
-
 `--traceparent` falls back to `TRACEPARENT`. A **root** wrapper (under `sudo`, which drops the
 environment) reads **no env and no user file**. Its telemetry is on when `--otel-spool-dir` is
-present (the VALUE is ignored) or the shim's root configuration still carries the old
-`rootEndpoint`. It always writes to its own spool `/var/log/pg-nix-log-wrapped-spool`, a sibling
+present (the VALUE is ignored). It always writes to its own spool `/var/log/pg-nix-log-wrapped-spool`, a sibling
 of its private log directory (which stays 0750 so raw nix logs stay private): root-owned, mode
 0755, files 0644, so the user-run collector can read it. The wrapper creates it without following
 symlinks and verifies ownership before every write; an existing symlink or a directory not owned
@@ -200,8 +196,8 @@ store symlink)` for a copy or a file outside `/nix/store/`; a root run passes th
 
 - `pn workspace doctor` runs the same `--check` once and turns the shim lines into warnings (check
   id `shim`): a name that is not a shim, "root config not a store symlink", no root configuration
-  while a user shim is installed, and a root configuration that sets neither `rootSpool` nor
-  `rootEndpoint` while the user spool is enabled. Root runs write their logs mode 0600 under `/var/log/pg-nix-log-wrapped`, which a
+  while a user shim is installed, and a root configuration that does not set `rootSpool`
+  while the user spool is enabled. Root runs write their logs mode 0600 under `/var/log/pg-nix-log-wrapped`, which a
   non-root doctor cannot read, so the doctor cannot tell whether root runs were wrapped. With
   telemetry off or no shim module in use it reports nothing new.
 

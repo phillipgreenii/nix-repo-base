@@ -83,7 +83,7 @@ pg-nix-log-wrapped --check [--otel-spool-dir DIR] [--log-dir DIR]
   `~/.config/pn/telemetry.toml`; then `$XDG_STATE_HOME/otel-spool` (else
   `~/.local/state/otel-spool`). Telemetry is on when the flag is given or that file says
   `enabled = true`; `OTEL_EXPORTER_OTLP_ENDPOINT` and an `endpoint` key no longer enable anything,
-  and `--otlp-endpoint` is a deprecated no-op that prints one notice. Agents SHOULD NOT pass
+  and the old endpoint flag no longer exists. Agents SHOULD NOT pass
   `--otel-spool-dir` by hand in the normal case; the home-manager `phillipgreenii.pn.telemetry`
   option renders that file on every system.
 - Joining an existing trace: the wrapper reads `--traceparent`, else `TRACEPARENT`. A malformed
@@ -109,8 +109,8 @@ telemetry on or off. It can still be absent on a machine that has not yet applie
 - Agents MUST NOT use `sudo` (global rule), and `darwin-rebuild switch` is operator-only. This
   section is for the operator or for `pn`, which handles it.
 - `sudo` drops the environment. A root wrapper therefore reads **flags only**: no `TRACEPARENT`,
-  never `~/.config/pn/telemetry.toml`. Without `--otel-spool-dir` (or the shim's legacy
-  `rootEndpoint` key) a root run is a plain passthrough. With it, the flag's VALUE is ignored: root
+  never `~/.config/pn/telemetry.toml`. Without `--otel-spool-dir` (or the shim's `rootSpool`
+  key) a root run is a plain passthrough. With it, the flag's VALUE is ignored: root
   always writes to its own spool `/var/log/pg-nix-log-wrapped-spool` (a sibling of the private log
   directory, root-owned 0755, files 0644, so the user-run collector can read it; a symlink or a
   directory not owned by root there makes root fail open silently).

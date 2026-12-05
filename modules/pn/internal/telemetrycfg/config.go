@@ -1,7 +1,7 @@
 // Package telemetrycfg resolves pn's OpenTelemetry configuration (ADR 0028):
 // whether telemetry is on, which spool directory it writes to, which wrapper
 // binary pn may use for nix, and the small user-facing helpers around it (the
-// trace hint, the deprecation notices, the sudo-wrapper path guard).
+// trace hint, the sudo-wrapper path guard).
 //
 // It deliberately has NO OpenTelemetry dependency: it only decides WHETHER and
 // WHERE to export. The span/metric machinery lives in the telemetry facade.
@@ -9,9 +9,7 @@
 // side effects (the Null Object rule: when off, nothing is created, no
 // goroutine is started and no file is written).
 //
-// The precedence is documented on ResolveSpool. The retired endpoint
-// configuration (--otlp-endpoint, OTEL_EXPORTER_OTLP_ENDPOINT, the file's
-// endpoint key) no longer enables telemetry; each prints a deprecation notice.
+// The precedence is documented on ResolveSpool.
 package telemetrycfg
 
 import (
@@ -27,7 +25,6 @@ import (
 
 // Environment variable names read by the resolver.
 const (
-	EnvEndpoint      = "OTEL_EXPORTER_OTLP_ENDPOINT" // deprecated; only triggers a notice
 	EnvSDKDisabled   = "OTEL_SDK_DISABLED"
 	EnvWrapDisable   = "PG_NIX_LOG_DISABLE"
 	EnvTraceHint     = "PN_TRACE_HINT"
@@ -51,7 +48,6 @@ const (
 // distinguishable from an explicit false.
 type FileConfig struct {
 	Enabled     *bool  `toml:"enabled"`
-	Endpoint    string `toml:"endpoint"`
 	WrapperPath string `toml:"wrapper_path"`
 	// SpoolDir is the optional spool directory (must be absolute).
 	SpoolDir string `toml:"spool_dir"`
@@ -95,7 +91,6 @@ func LoadFile(path string) (FileConfig, error) {
 // Flags are the values of pn's telemetry-related command-line flags.
 type Flags struct {
 	NoTelemetry bool   // --no-telemetry
-	Endpoint    string // --otlp-endpoint URL
 	SpoolDir    string // --otel-spool-dir DIR
 	Verbose     bool   // -v / --verbose
 }
@@ -122,9 +117,6 @@ type Resolution struct {
 	// SpoolErr is an unusable spool directory (relative path, or no resolvable
 	// default). Telemetry is off whenever it is set; the doctor reports it.
 	SpoolErr error
-	// Notices are the deprecation lines that apply to this run (see
-	// DeprecationNotices); Prepare prints them.
-	Notices []string
 	// Verbose mirrors Flags.Verbose.
 	Verbose bool
 	// FileErr is a non-fatal telemetry.toml parse/read error, for -v diagnostics.
@@ -145,7 +137,7 @@ type Inputs struct {
 }
 
 // Resolve applies the spool-mode precedence (ResolveSpool) and gathers the
-// wrapper path and deprecation notices. It opens no connection and creates no
+// wrapper path. It opens no connection and creates no
 // file; the only side effect is reading telemetry.toml (non-root only).
 func Resolve(in Inputs) Resolution {
 	getenv := in.Getenv
@@ -165,7 +157,6 @@ func Resolve(in Inputs) Resolution {
 	}
 	res.WrapperPath = file.WrapperPath
 	res.FileEnabled = file.Enabled
-	res.Notices = DeprecationNotices(in.Flags, getenv, file.Endpoint)
 
 	sp := ResolveSpool(in)
 	res.Enabled, res.SpoolDir, res.Source = sp.Enabled, sp.Dir, sp.Source
@@ -174,15 +165,11 @@ func Resolve(in Inputs) Resolution {
 }
 
 // Prepare is the entry-point helper: it scans args for the telemetry flags,
-// resolves the configuration and prints the deprecation notices that apply
-// (one line each, prefix NoticePrefix, always to stderr). It never probes or
-// connects to anything: telemetry writes to a local file spool. An unusable
-// spool directory turns telemetry off for the run (noted under -v only).
+// resolves the configuration. It never probes or connects to anything:
+// telemetry writes to a local file spool. An unusable spool directory turns
+// telemetry off for the run (noted under -v only).
 func Prepare(args []string, getenv func(string) string, isRoot bool, stderr io.Writer) Resolution {
 	res := Resolve(Inputs{Flags: ScanArgs(args), Getenv: getenv, IsRoot: isRoot})
-	for _, n := range res.Notices {
-		_, _ = fmt.Fprintln(stderr, n)
-	}
 	if res.SpoolErr != nil && res.Verbose {
 		_, _ = fmt.Fprintf(stderr, "telemetry disabled: %v\n", res.SpoolErr)
 	}

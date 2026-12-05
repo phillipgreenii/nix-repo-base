@@ -197,21 +197,6 @@ func TestSpool_OverrideDifferingFromCollectorPathWarnsNamingBoth(t *testing.T) {
 	}
 }
 
-func TestSpool_LeftoverEndpointKeyWarns(t *testing.T) {
-	fx := newSpoolFixture(t)
-	cfg := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(cfg, "pn"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(cfg, "pn", "telemetry.toml"), []byte("enabled = true\nendpoint = \"http://127.0.0.1:4318\"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	got := fx.run(t, lcLoaded, "", map[string]string{"XDG_CONFIG_HOME": cfg})
-	if len(got) != 1 || got[0].Severity != SevWarning || !strings.Contains(got[0].Message, "endpoint key") {
-		t.Fatalf("%+v", got)
-	}
-}
-
 func TestSpool_SilentWhenTelemetryOff(t *testing.T) {
 	fx := newSpoolFixture(t)
 	fx.addFile(t, "old.json", 5*time.Hour)
@@ -231,8 +216,8 @@ func TestSpool_SilentWhenTelemetryOff(t *testing.T) {
 	}
 }
 
-// The shim comparison matrix: root telemetry is wanted by the new key, the
-// deprecated key or both; neither warns.
+// The shim comparison matrix: root telemetry is wanted only by rootSpool; a
+// root configuration that carries just the removed rootEndpoint key warns.
 func TestCheckShim_RootKeyMatrix(t *testing.T) {
 	out := telOK + shimsOK + rootGood + "status: telemetry=ok shim=ok\n"
 	for _, tc := range []struct {
@@ -240,7 +225,7 @@ func TestCheckShim_RootKeyMatrix(t *testing.T) {
 		warn bool
 	}{
 		{`{"rootSpool":true}`, false},
-		{`{"rootEndpoint":"http://127.0.0.1:4318"}`, false},
+		{`{"rootEndpoint":"http://127.0.0.1:4318"}`, true},
 		{`{"rootSpool":true,"rootEndpoint":"http://127.0.0.1:4318"}`, false},
 		{`{}`, true},
 	} {

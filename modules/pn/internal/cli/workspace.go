@@ -43,8 +43,7 @@ Environment variables:
   PN_WORKSPACE_ROOT          Override workspace root (path to dir with pn-workspace.toml)
   XDG_STATE_HOME             Override the apply-cache state parent dir (default ~/.local/state)
   NO_COLOR                   Disable ANSI colour codes in tree output
-  OTEL_EXPORTER_OTLP_ENDPOINT  Deprecated and ignored (prints a notice); telemetry is ON via
-                             --otel-spool-dir or ~/.config/pn/telemetry.toml enabled = true
+  (telemetry is ON via --otel-spool-dir or ~/.config/pn/telemetry.toml enabled = true)
   OTEL_SDK_DISABLED          true forces telemetry off (pn and pg-nix-log-wrapped)
   PG_NIX_LOG_DISABLE         1 forces telemetry off; pg-nix-log-wrapped then execs CMD unmodified
   PG_NIX_LOG_DEBUG           1 makes pg-nix-log-wrapped print diagnostics to stderr

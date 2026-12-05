@@ -1,9 +1,6 @@
 package telemetrycfg
 
-import (
-	"strings"
-	"testing"
-)
+import "testing"
 
 func TestResolveSpool_Precedence(t *testing.T) {
 	on := writeTOML(t, "enabled = true\n")
@@ -68,30 +65,5 @@ func TestScanArgs_SpoolDir(t *testing.T) {
 	}
 	if got := ScanArgs([]string{"--", "--otel-spool-dir=/c"}).SpoolDir; got != "" {
 		t.Fatalf("after -- = %q", got)
-	}
-}
-
-func TestNotices(t *testing.T) {
-	const p = "pn: telemetry: "
-	if got := NoticeFlagEndpoint(); got != p+"--otlp-endpoint is deprecated and ignored; use --otel-spool-dir" {
-		t.Fatalf("flag notice = %q", got)
-	}
-	if got := NoticeEnvEndpoint(); got != p+"OTEL_EXPORTER_OTLP_ENDPOINT is deprecated and ignored; telemetry now writes to a file spool (set spool_dir or --otel-spool-dir)" {
-		t.Fatalf("env notice = %q", got)
-	}
-	if got := NoticeLeftoverEndpointKey(); got != p+"telemetry.toml key \"endpoint\" is deprecated and ignored; telemetry now writes to a file spool (set spool_dir or --otel-spool-dir)" {
-		t.Fatalf("key notice = %q", got)
-	}
-	if got := DeprecationNotices(Flags{}, envMap(nil), ""); len(got) != 0 {
-		t.Fatalf("no triggers produced %v", got)
-	}
-	got := DeprecationNotices(Flags{Endpoint: "http://x"}, envMap(map[string]string{EnvEndpoint: "http://e"}), "http://f")
-	if len(got) != 3 {
-		t.Fatalf("all triggers = %v", got)
-	}
-	for _, l := range got {
-		if !strings.HasPrefix(l, p) || strings.Contains(l, "\n") {
-			t.Fatalf("bad notice line %q", l)
-		}
 	}
 }

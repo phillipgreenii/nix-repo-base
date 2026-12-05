@@ -24,18 +24,13 @@ func TestParseArgs(t *testing.T) {
 			Options{Traceparent: "tp", OtelSpoolDir: "/s", RootSpool: true, LogDir: "/d", Cmd: []string{"nix", "x"}},
 			false,
 		},
-		{
-			"deprecated endpoint flag is remembered, never an endpoint",
-			[]string{"--otlp-endpoint", "http://h:1", "nix"},
-			Options{DeprecatedOTLPFlag: true, Cmd: []string{"nix"}},
-			false,
-		},
 		{"repeated -- belongs to CMD", []string{"--", "nix", "--", "a", "--"}, Options{Cmd: []string{"nix", "--", "a", "--"}}, false},
 		{"wrapper flag after CMD is CMD's", []string{"nix", "--log-dir", "/x"}, Options{Cmd: []string{"nix", "--log-dir", "/x"}}, false},
 		{"flag-looking CMD arg after first --", []string{"--", "--check"}, Options{Cmd: []string{"--check"}}, false},
 		{"check without cmd", []string{"--check"}, Options{Check: true, Cmd: []string{}}, false},
 		{"min span", []string{"--min-substitute-span=1s", "nix"}, Options{MinSubstituteSpan: time.Second, Cmd: []string{"nix"}}, false},
 		{"unknown flag", []string{"--bogus", "nix"}, Options{}, true},
+		{"removed endpoint flag is an unknown flag", []string{"--otlp-endpoint", "http://h:1", "nix"}, Options{}, true},
 		{"missing value", []string{"--traceparent"}, Options{}, true},
 		{"bad duration", []string{"--min-substitute-span", "soon", "nix"}, Options{}, true},
 		{"no args", nil, Options{Cmd: []string(nil)}, false},
@@ -142,10 +137,6 @@ func TestResolveRootIgnoresSpoolFlagValueEnvAndFile(t *testing.T) {
 	if r.SpoolDir != DefaultRootSpoolDir || r.SpoolSource != SourceRoot || r.Traceparent != "tp" || read || !r.Root {
 		t.Errorf("root must use its own spool, whatever the flag says: %+v read=%v", r, read)
 	}
-	in.Opts = Options{OTLPEndpoint: "http://legacy"}
-	if r := Resolve(in); r.SpoolDir != DefaultRootSpoolDir {
-		t.Errorf("the legacy root enable input must still enable: %+v", r)
-	}
 	in.Opts = Options{RootSpool: true}
 	in.RootSpoolDir = "/test/root-spool"
 	if r := Resolve(in); r.SpoolDir != "/test/root-spool" {
@@ -225,7 +216,7 @@ func TestResolveEnabledKey(t *testing.T) {
 }
 
 func TestUsageNamesTheSpoolFlag(t *testing.T) {
-	if !strings.Contains(Usage, "--otel-spool-dir") || !strings.Contains(Usage, "--otlp-endpoint is deprecated") {
+	if !strings.Contains(Usage, "--otel-spool-dir") {
 		t.Errorf("usage: %s", Usage)
 	}
 }

@@ -415,7 +415,7 @@ func (r *rootRig) assertNoHomeRead(t *testing.T) {
 }
 
 func TestRootShimReadsTheEnableKeyFromTheRootFile(t *testing.T) {
-	r := newRootRig(t, `{"rootEndpoint":"http://127.0.0.1:4318","verbs":["fmt"]}`)
+	r := newRootRig(t, `{"rootSpool":true,"verbs":["fmt"]}`)
 	on, why := decide(r.rig, "nix", "build")
 	if why != "" || !on {
 		t.Fatalf("rootSpool %v why %q", on, why)
@@ -435,7 +435,7 @@ func TestRootShimReadsTheEnableKeyFromTheRootFile(t *testing.T) {
 
 func TestRootShimRefusals(t *testing.T) {
 	t.Run("no file", func(t *testing.T) {
-		r := newRootRig(t, `{"rootEndpoint":"http://x"}`)
+		r := newRootRig(t, `{"rootSpool":true}`)
 		r.d.RootConfigPath = filepath.Join(t.TempDir(), "absent")
 		if _, why := decide(r.rig, "nix", "build"); why == "" {
 			t.Error("passed with no configuration")
@@ -443,14 +443,14 @@ func TestRootShimRefusals(t *testing.T) {
 		r.assertNoHomeRead(t)
 	})
 	t.Run("outside the store prefix", func(t *testing.T) {
-		r := newRootRig(t, `{"rootEndpoint":"http://x"}`)
+		r := newRootRig(t, `{"rootSpool":true}`)
 		r.d.StorePrefix = t.TempDir()
 		if _, why := decide(r.rig, "nix", "build"); why == "" || len(r.reads) != 0 {
 			t.Errorf("why %q reads %v", why, r.reads)
 		}
 	})
 	t.Run("not a regular file", func(t *testing.T) {
-		r := newRootRig(t, `{"rootEndpoint":"http://x"}`)
+		r := newRootRig(t, `{"rootSpool":true}`)
 		dir := filepath.Join(r.store, "adir")
 		if err := os.Mkdir(dir, 0o755); err != nil {
 			t.Fatal(err)
@@ -460,8 +460,8 @@ func TestRootShimRefusals(t *testing.T) {
 			t.Errorf("why %q reads %v", why, r.reads)
 		}
 	})
-	t.Run("malformed or without endpoint", func(t *testing.T) {
-		for _, content := range []string{"not json", `{"verbs":["run"]}`, `{"rootEndpoint":""}`} {
+	t.Run("malformed or without rootSpool", func(t *testing.T) {
+		for _, content := range []string{"not json", `{"verbs":["run"]}`, `{"rootEndpoint":"http://x"}`} {
 			r := newRootRig(t, content)
 			if _, why := decide(r.rig, "nix", "build"); why == "" {
 				t.Errorf("%q: wrapped", content)
@@ -474,17 +474,15 @@ func TestRootShimEnableMatrix(t *testing.T) {
 	cases := []struct {
 		name, content string
 		wantOn        bool
-		wantNotice    bool
 	}{
-		{"new key true", `{"rootSpool":true}`, true, false},
-		{"new key false", `{"rootSpool":false}`, false, false},
-		{"old key only", `{"rootEndpoint":"http://x"}`, true, true},
-		{"both keys", `{"rootSpool":true,"rootEndpoint":"http://x"}`, true, false},
-		{"new key false with old key", `{"rootSpool":false,"rootEndpoint":"http://x"}`, true, true},
-		{"empty old key", `{"rootEndpoint":""}`, false, false},
-		{"neither key", `{"verbs":["run"]}`, false, false},
-		{"malformed JSON", `not json`, false, false},
-		{"wrong key type", `{"rootSpool":"yes"}`, false, false},
+		{"key true", `{"rootSpool":true}`, true},
+		{"key false", `{"rootSpool":false}`, false},
+		{"removed key only", `{"rootEndpoint":"http://x"}`, false},
+		{"key true with removed key", `{"rootSpool":true,"rootEndpoint":"http://x"}`, true},
+		{"key false with removed key", `{"rootSpool":false,"rootEndpoint":"http://x"}`, false},
+		{"neither key", `{"verbs":["run"]}`, false},
+		{"malformed JSON", `not json`, false},
+		{"wrong key type", `{"rootSpool":"yes"}`, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -493,11 +491,7 @@ func TestRootShimEnableMatrix(t *testing.T) {
 			if on != tc.wantOn || (why == "") != tc.wantOn {
 				t.Fatalf("rootSpool %v why %q, want on=%v", on, why, tc.wantOn)
 			}
-			got := r.stderr.String()
-			if tc.wantNotice && got != DeprecatedRootEndpointNotice {
-				t.Errorf("stderr = %q, want the deprecation notice", got)
-			}
-			if !tc.wantNotice && got != "" {
+			if got := r.stderr.String(); got != "" {
 				t.Errorf("stderr = %q, want none", got)
 			}
 		})
@@ -510,14 +504,14 @@ func TestRootShimEnableMatrix(t *testing.T) {
 			t.Errorf("rootSpool %v why %q stderr %q", on, why, r.stderr)
 		}
 	})
-	t.Run("notice only for a wrapped verb", func(t *testing.T) {
-		r := newRootRig(t, `{"rootEndpoint":"http://x"}`)
+	t.Run("no output for an unwrapped verb", func(t *testing.T) {
+		r := newRootRig(t, `{"rootSpool":true}`)
 		if _, why := decide(r.rig, "nix", "develop"); why == "" || r.stderr.Len() != 0 {
 			t.Errorf("why %q stderr %q", why, r.stderr)
 		}
 	})
 	t.Run("non-root never reads or prints it", func(t *testing.T) {
-		r := newRootRig(t, `{"rootEndpoint":"http://x"}`)
+		r := newRootRig(t, `{"rootSpool":true}`)
 		r.d.Euid = 501
 		on, _ := decide(r.rig, "nix", "build")
 		if on || r.stderr.Len() != 0 {
@@ -527,9 +521,9 @@ func TestRootShimEnableMatrix(t *testing.T) {
 }
 
 func TestRootShimReadsFromTheResolvedPath(t *testing.T) {
-	r := newRootRig(t, `{"rootEndpoint":"http://good"}`)
+	r := newRootRig(t, `{"rootSpool":true,"verbs":["fmt"]}`)
 	evil := filepath.Join(t.TempDir(), "evil.json")
-	if err := os.WriteFile(evil, []byte(`{"rootEndpoint":"http://evil"}`), 0o600); err != nil {
+	if err := os.WriteFile(evil, []byte(`{"rootSpool":false,"verbs":["run"]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	// Swap the link between the check and the read.

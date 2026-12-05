@@ -43,7 +43,7 @@ func loadPNArgv(t *testing.T, spoolDir, logDir string) []string {
 		t.Fatalf("the shared pn argv golden is missing (%v): the nix check must include modules/pn/internal/exec/testdata/wrapper-user-build-argv.golden in this module's source (flake.nix, lib.fileset); this test never skips", err)
 	}
 	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
-	sub := strings.NewReplacer("{traceparent}", contractTraceparent, "{otlp-endpoint}", spoolDir, "{spool-dir}", spoolDir, "{log-dir}", logDir)
+	sub := strings.NewReplacer("{traceparent}", contractTraceparent, "{spool-dir}", spoolDir, "{log-dir}", logDir)
 	for i, l := range lines {
 		lines[i] = sub.Replace(l)
 	}
@@ -61,10 +61,8 @@ func TestPNUserBuildArgvParses(t *testing.T) {
 	if o.Traceparent != contractTraceparent || o.LogDir != "/state/pn/nix-logs" {
 		t.Errorf("flags not recovered: %+v", o)
 	}
-	// pn names the spool with --otel-spool-dir; until pn's golden moves off the
-	// deprecated --otlp-endpoint the wrapper must still parse it (a no-op).
-	if o.OtelSpoolDir != "/state/otel-spool" && !o.DeprecatedOTLPFlag {
-		t.Errorf("neither the spool flag nor the deprecated endpoint flag recovered: %+v", o)
+	if o.OtelSpoolDir != "/state/otel-spool" {
+		t.Errorf("spool flag not recovered: %+v", o)
 	}
 	wantCmd := []string{"darwin-rebuild", "build", "--flake", "/x/leaf#host", "--override-input", "dep-input", "git+file:///x/dep"}
 	if !reflect.DeepEqual(o.Cmd, wantCmd) {
@@ -85,13 +83,6 @@ func TestPNUserBuildArgvRunsTheRealWrapper(t *testing.T) {
 	e, home := env(t)
 	logDir := filepath.Join(home, "state", "pn", "nix-logs")
 	argv := loadPNArgv(t, col.dir, logDir)
-	// While pn's golden still carries the deprecated --otlp-endpoint, name the
-	// spool instead, as pn will after its cutover.
-	for i, a := range argv {
-		if a == "--otlp-endpoint" {
-			argv[i] = "--otel-spool-dir"
-		}
-	}
 	o, err := config.ParseArgs(argv)
 	if err != nil {
 		t.Fatal(err)

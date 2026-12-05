@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
-	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -46,39 +45,20 @@ func TestResolve_MapsSpoolResolution(t *testing.T) {
 	}
 }
 
-// TestResolve_EndpointNoLongerEnables pins the cutover: the retired endpoint
-// inputs never turn telemetry on, and each yields exactly its notice.
-func TestResolve_EndpointNoLongerEnables(t *testing.T) {
-	env := writeTOML(t, "endpoint = \"http://file:4318\"\n")
-	env[EnvEndpoint] = "http://env:4318"
-	got := Resolve(Inputs{Flags: Flags{Endpoint: "http://flag:4318"}, Getenv: envMap(env)})
-	if got.Enabled || got.SpoolDir != "" {
-		t.Fatalf("endpoint inputs must not enable telemetry: %+v", got)
-	}
-	want := []string{NoticeFlagEndpoint(), NoticeEnvEndpoint(), NoticeLeftoverEndpointKey()}
-	if !reflect.DeepEqual(got.Notices, want) {
-		t.Fatalf("Notices = %q; want %q", got.Notices, want)
-	}
-	// enabled = true with a leftover endpoint key: on, plus the one notice.
-	env2 := writeTOML(t, "enabled = true\nendpoint = \"http://file:4318\"\n")
-	env2["XDG_STATE_HOME"] = "/st"
-	got = Resolve(Inputs{Getenv: envMap(env2)})
-	if !got.Enabled || got.SpoolDir != "/st/otel-spool" || !reflect.DeepEqual(got.Notices, []string{NoticeLeftoverEndpointKey()}) {
-		t.Fatalf("Resolve = %+v", got)
-	}
-}
-
-func TestPrepare_PrintsNoticesAndNothingElse(t *testing.T) {
+// TestResolve_LeftoverEndpointKeyIsInert: a stale endpoint key in the file is
+// ignored silently; it neither enables telemetry nor prints anything.
+func TestResolve_LeftoverEndpointKeyIsInert(t *testing.T) {
 	env := writeTOML(t, "endpoint = \"http://file:4318\"\n")
 	var stderr bytes.Buffer
 	res := Prepare([]string{"workspace"}, envMap(env), false, &stderr)
-	if res.Enabled || stderr.String() != NoticeLeftoverEndpointKey()+"\n" {
+	if res.Enabled || stderr.Len() != 0 {
 		t.Fatalf("res=%+v stderr=%q", res, stderr.String())
 	}
-	stderr.Reset()
-	Prepare([]string{"--otlp-endpoint", "http://x:4318"}, envMap(map[string]string{"XDG_CONFIG_HOME": t.TempDir()}), false, &stderr)
-	if stderr.String() != NoticeFlagEndpoint()+"\n" {
-		t.Fatalf("stderr = %q", stderr.String())
+	env2 := writeTOML(t, "enabled = true\nendpoint = \"http://file:4318\"\n")
+	env2["XDG_STATE_HOME"] = "/st"
+	got := Resolve(Inputs{Getenv: envMap(env2)})
+	if !got.Enabled || got.SpoolDir != "/st/otel-spool" {
+		t.Fatalf("Resolve = %+v", got)
 	}
 }
 
@@ -198,12 +178,9 @@ func TestScanArgs(t *testing.T) {
 		{"no-telemetry anywhere", []string{"workspace", "status", "--no-telemetry"}, Flags{NoTelemetry: true}},
 		{"leading global flags", []string{"--no-telemetry", "-v", "workspace", "status"}, Flags{NoTelemetry: true, Verbose: true}},
 		{"long verbose", []string{"workspace", "--verbose", "status"}, Flags{Verbose: true}},
-		{"endpoint spaced (deprecated, still scanned)", []string{"--otlp-endpoint", "http://x:4318", "workspace"}, Flags{Endpoint: "http://x:4318"}},
-		{"endpoint equals (deprecated, still scanned)", []string{"--otlp-endpoint=http://x:4318", "workspace"}, Flags{Endpoint: "http://x:4318"}},
 		{"stops at --", []string{"workspace", "status", "--", "-v"}, Flags{}},
 		{"workspace nix forwards -v to nix", []string{"workspace", "nix", "build", "-v"}, Flags{}},
 		{"leading flag before workspace nix still counts", []string{"--no-telemetry", "workspace", "nix", "build", "-v"}, Flags{NoTelemetry: true}},
-		{"dangling endpoint flag", []string{"--otlp-endpoint"}, Flags{}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

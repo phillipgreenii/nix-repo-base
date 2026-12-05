@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/phillipgreenii/nix-repo-base/modules/pn/internal/exec"
-	"github.com/phillipgreenii/nix-repo-base/modules/pn/internal/telemetrycfg"
 )
 
 const (
@@ -92,15 +91,6 @@ func (ws *Workspace) spoolHealthFindings(ctx context.Context, env *doctorEnv) []
 			fmt.Sprintf("the resolved user spool directory %s differs from %s, the only directory the collector watches (a --otel-spool-dir or spool_dir override is never read), so telemetry piles up unread", sp.Dir, want),
 			"remove spool_dir from telemetry.toml (phillipgreenii.pn.telemetry.spool_dir) and any --otel-spool-dir, then apply",
 		))
-	}
-
-	if env.getenv != nil {
-		if file, _ := telemetrycfg.LoadFile(telemetrycfg.FilePath(env.getenv)); file.Endpoint != "" {
-			out = append(out, warn(
-				"telemetry.toml still has an endpoint key; it is ignored and no longer enables telemetry",
-				"unset phillipgreenii.pn.telemetry.endpoint and apply",
-			))
-		}
 	}
 	return out
 }

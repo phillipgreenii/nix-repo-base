@@ -21,7 +21,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/phillipgreenii/nix-repo-base/modules/pg-nix-log-wrapped/internal/config"
 	"github.com/phillipgreenii/nix-repo-base/modules/pg-nix-log-wrapped/internal/fakecmd"
 	colmetrics "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
 	coltrace "go.opentelemetry.io/proto/otlp/collector/trace/v1"
@@ -290,19 +289,14 @@ func TestPassThroughOfStreamsAndExitCodes(t *testing.T) {
 	}
 
 	for name, e := range map[string][]string{
-		"disabled (real exec)":     {"PG_NIX_LOG_DISABLE=1", col.spoolEnv()},
-		"not enabled (real exec)":  {},
-		"unwritable spool":         {spoolEnvKey + "=" + notADir},
-		"live spool":               {col.spoolEnv()},
-		"deprecated endpoint flag": {},
+		"disabled (real exec)":    {"PG_NIX_LOG_DISABLE=1", col.spoolEnv()},
+		"not enabled (real exec)": {},
+		"unwritable spool":        {spoolEnvKey + "=" + notADir},
+		"live spool":              {col.spoolEnv()},
 	} {
 		t.Run(name, func(t *testing.T) {
 			args := []string{"fake-nix", "build"}
 			wantStderr := "the-stderr\n"
-			if name == "deprecated endpoint flag" {
-				args = append([]string{"--otlp-endpoint", "http://127.0.0.1:1"}, args...)
-				wantStderr = config.DeprecatedOTLPNotice + wantStderr
-			}
 			base, _ := env(t, append([]string{spec.Env()}, e...)...)
 			res := runWrapper(t, base, args...)
 			if res.code != 5 {

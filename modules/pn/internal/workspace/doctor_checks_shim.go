@@ -108,9 +108,8 @@ func shimLines(stdout string) []string {
 
 // shimRootTelemetryMissing reports a root configuration that does not turn
 // root telemetry on while the user spool is enabled by telemetry.toml (not by a per-run flag): it
-// carries neither the new rootSpool key nor the legacy rootEndpoint key, so
-// root runs (sudo nix, sudo darwin-rebuild) pass through unwrapped. The values
-// are not compared: the root wrapper always uses its own root spool.
+// does not carry the rootSpool key, so root runs (sudo nix, sudo
+// darwin-rebuild) pass through unwrapped.
 func (ws *Workspace) shimRootTelemetryMissing(env *doctorEnv, rootState, rootRun string) (Finding, bool) {
 	res := env.telemetry
 	if !strings.Contains(rootState, "(store regular file)") || !res.Enabled || res.Source == "flag" {
@@ -125,15 +124,14 @@ func (ws *Workspace) shimRootTelemetryMissing(env *doctorEnv, rootState, rootRun
 		return Finding{}, false
 	}
 	var rc struct {
-		RootSpool    bool   `json:"rootSpool"`
-		RootEndpoint string `json:"rootEndpoint"`
+		RootSpool bool `json:"rootSpool"`
 	}
-	if json.Unmarshal(b, &rc) != nil || rc.RootSpool || rc.RootEndpoint != "" {
+	if json.Unmarshal(b, &rc) != nil || rc.RootSpool {
 		return Finding{}, false
 	}
 	return Finding{
 		CheckID: shimCheckID, Severity: SevWarning,
-		Message: fmt.Sprintf("pg-nix-shim: telemetry is enabled for the user (spool %s, telemetry.toml) but the nix-darwin root configuration (%s) sets neither rootSpool nor rootEndpoint; root runs are not recorded (%s)",
+		Message: fmt.Sprintf("pg-nix-shim: telemetry is enabled for the user (spool %s, telemetry.toml) but the nix-darwin root configuration (%s) does not set rootSpool; root runs are not recorded (%s)",
 			res.SpoolDir, path, rootLogNote),
 		Manual: "set the nix-darwin pg-nix-shim root telemetry option (rootSpool = true) and apply",
 	}, true

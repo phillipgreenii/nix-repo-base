@@ -71,7 +71,7 @@ flowchart LR
    and compares the decoded results. Production packages MUST NOT import `httptest` or the helper
    package (a `go/parser` import scan pins it). The HTTP transport stays in the `x/otelsetup`
    library (it is the oracle and remains a supported transport for other callers); only the
-   consumer-facing endpoint options of pn and the wrapper are deprecated, below.
+   consumer-facing endpoint options of pn and the wrapper are removed, below.
 7. **Encoding.** OTLP-JSON is not plain protojson (ids are hex, enums are integers), so the default
    Encoder uses the collector's `pdata` marshalers. A dated findings summary (spike, 2026-11-12):
    `go.opentelemetry.io/collector/pdata` v1.65.0 resolves with the library's Go 1.25.9 and
@@ -96,8 +96,8 @@ as it ignores `--log-dir`.
 Accepted trade-off: files 0644 in a 0755 directory expose build metadata (flake paths, derivation
 names) to every local user. This is accepted on a single-user machine and MUST be revisited if the
 machine becomes multi-user. The root enable switch is the `rootSpool` key of `/etc/pg-nix-shim.json`
-(rendered by the nix-darwin module); the old `rootEndpoint` key is tolerated as "telemetry wanted"
-with a deprecation notice until it is removed.
+(rendered by the nix-darwin module); the old `rootEndpoint` key is no longer read (a file that
+carries only it passes through unwrapped, and `pn workspace doctor` warns).
 
 ### Collector side
 
@@ -194,22 +194,20 @@ is off. The endpoint probe is deleted.
 
 ```mermaid
 flowchart TD
-  A["2026-11-16: spool transport lands"] --> B["Deprecated, accepted and ignored with a notice:<br/>telemetry.endpoint option, pg-nix-shim.rootEndpoint option,<br/>--otlp-endpoint flag (no-op), telemetry.toml endpoint key,<br/>OTEL_EXPORTER_OTLP_ENDPOINT (no longer enables telemetry)"]
+  A["2026-11-16: spool transport lands"] --> B["Deprecated, accepted and ignored with a notice (until cleanup):<br/>telemetry.endpoint option, pg-nix-shim.rootEndpoint option,<br/>--otlp-endpoint flag (no-op), telemetry.toml endpoint key,<br/>OTEL_EXPORTER_OTLP_ENDPOINT (no longer enables telemetry)"]
   B --> C["Machine config stops setting the two options"]
   C --> D["Applied on the machine and verified end to end"]
-  D --> E["Cleanup: remove the options (mkRemovedOptionModule) and the flag handling"]
+  D --> E["2026-12: cleanup landed: options replaced by mkRemovedOptionModule, flag and notices deleted"]
 ```
 
-- `telemetry.endpoint` (home module) and `pg-nix-shim.rootEndpoint` (darwin module) are accepted
-  and ignored with a `warnings` entry. `rootEndpoint` while non-null still renders
-  `rootSpool = true`, so root telemetry is never silently off between module and machine-config
-  changes. They MUST NOT be removed before the machine configuration stops setting them (a removed
-  option breaks evaluation) and the installed spool export has been verified after an apply.
-- `--otlp-endpoint` is accepted as a deprecated no-op for one release on both binaries.
-  `OTEL_EXPORTER_OTLP_ENDPOINT` and the `endpoint` key no longer enable telemetry. pn is the only
-  emitter of the notices for the key and the variable (one line per run, prefix `pn: telemetry: `,
-  always on stderr, not suppressed on non-TTY); the wrapper prints only for a flag it received, and
-  pn never passes `--otlp-endpoint`, so an apply does not print one line per nix call.
+- Cleanup (2026-12, after the machine configuration stopped setting the options and the installed
+  spool export was verified after an apply): `telemetry.endpoint` (home module) and
+  `pg-nix-shim.rootEndpoint` (darwin module) are now `lib.mkRemovedOptionModule` entries, so
+  setting either fails evaluation with a message naming the replacement (`spool_dir`,
+  `rootSpool = true`). The wrapper no longer accepts `--otlp-endpoint` (it is an unknown flag,
+  usage error) and no longer reads the `rootEndpoint` key; pn no longer registers the flag and
+  prints no deprecation notice for the flag, `OTEL_EXPORTER_OTLP_ENDPOINT` or the file's
+  `endpoint` key (they are silently inert).
 - `PN_NIX_LOG_OTLP_ENDPOINT` (read by `update-locks-lib.bash`) is renamed `PN_NIX_LOG_SPOOL_DIR`.
 
 ## Consequences

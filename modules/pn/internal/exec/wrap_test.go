@@ -388,7 +388,7 @@ func trickyArgs() []string {
 		"--override-input", "producer", "path:/w/producer",
 		"--traceparent", "00-deadbeef-cafe-01",
 		"--log-dir", "/elsewhere",
-		"--otlp-endpoint", "http://evil:1",
+		"--option", "evil",
 		"--", "--check", "",
 		"--override-input", "a b", "git+file:///x y",
 	}
@@ -637,10 +637,9 @@ func TestWrap_StartedByEnv(t *testing.T) {
 	}
 }
 
-// TestWrap_NeverPassesOTLPEndpoint pins the cutover: pn hands the wrapper only
-// --otel-spool-dir (the ROOT wrapper gets it as an enable signal too), never
-// the deprecated --otlp-endpoint, so an apply prints no per-nix-call notice.
-func TestWrap_NeverPassesOTLPEndpoint(t *testing.T) {
+// TestWrap_PassesSpoolDir: pn hands the wrapper --otel-spool-dir (the ROOT
+// wrapper gets it as an enable signal too).
+func TestWrap_PassesSpoolDir(t *testing.T) {
 	user := newWrapEnv(t, "/wrapper/pg-nix-log-wrapped")
 	if _, err := user.r.Run(user.ctx, "darwin-rebuild", []string{"build"}, RunOptions{WrapNix: true}); err != nil {
 		t.Fatal(err)
@@ -654,9 +653,6 @@ func TestWrap_NeverPassesOTLPEndpoint(t *testing.T) {
 		"user": user.only(t).Args,
 		"sudo": sudo.only(t).Args,
 	} {
-		if containsArg(argv, "--otlp-endpoint") {
-			t.Errorf("%s argv carries --otlp-endpoint: %q", name, argv)
-		}
 		if !containsArg(argv, "--otel-spool-dir") {
 			t.Errorf("%s argv lacks --otel-spool-dir: %q", name, argv)
 		}

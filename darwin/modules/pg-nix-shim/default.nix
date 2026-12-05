@@ -54,8 +54,6 @@ let
     ;
   cfg = config.phillipgreenii.pg-nix-shim;
 
-  rootSpoolOn = cfg.rootSpool || cfg.rootEndpoint != null;
-
   etcName = "pg-nix-shim.json";
   systemSw = "/run/current-system/sw/bin";
   shimBin = "${cfg.package}/bin";
@@ -84,6 +82,12 @@ let
     && lib.hasPrefix "${builtins.storeDir}/" (toString etcEntry.source);
 in
 {
+  imports = [
+    (lib.mkRemovedOptionModule [ "phillipgreenii" "pg-nix-shim" "rootEndpoint" ]
+      "phillipgreenii.pg-nix-shim.rootEndpoint was removed: root telemetry no longer uses an endpoint. Set phillipgreenii.pg-nix-shim.rootSpool = true instead."
+    )
+  ];
+
   options.phillipgreenii.pg-nix-shim = {
     enable = mkEnableOption "the pg-nix-shim `nix` and `darwin-rebuild` wrappers first on the system PATH";
     package = mkPackageOption pkgs "pg-nix-shim" { };
@@ -93,20 +97,8 @@ in
       description = ''
         Whether the shim records telemetry when it runs as root. Renders
         `rootSpool = true` in /etc/pg-nix-shim.json; root runs then write to
-        the root spool. False (with `rootEndpoint` null) omits the key, and a
-        root shim then passes through unobserved.
-      '';
-    };
-    rootEndpoint = mkOption {
-      type = types.nullOr types.str;
-      default = null;
-      example = "http://127.0.0.1:4318";
-      description = ''
-        DEPRECATED: accepted and ignored as a transport (root runs write to
-        the spool, never to this endpoint). While non-null it still turns
-        `rootSpool` on, so root telemetry is not silently lost; set
-        `rootSpool = true` instead and drop this option. It is removed in a
-        later change.
+        the root spool. False omits the key, and a root shim then passes
+        through unobserved.
       '';
     };
     extraVerbs = mkOption {
@@ -123,13 +115,9 @@ in
     environment.systemPath = mkBefore [ shimBin ];
 
     environment.etc.${etcName}.text = builtins.toJSON (
-      lib.optionalAttrs rootSpoolOn { rootSpool = true; }
+      lib.optionalAttrs cfg.rootSpool { rootSpool = true; }
       // lib.optionalAttrs (cfg.extraVerbs != [ ]) { verbs = cfg.extraVerbs; }
     );
-
-    warnings = lib.optional (cfg.rootEndpoint != null) ''
-      phillipgreenii.pg-nix-shim.rootEndpoint is deprecated and ignored as a transport (root runs write to the spool). Set phillipgreenii.pg-nix-shim.rootSpool = true and remove rootEndpoint.
-    '';
 
     assertions = [
       {

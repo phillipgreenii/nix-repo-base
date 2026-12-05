@@ -94,7 +94,7 @@ func (r *runner) checkShim() (ok bool) {
 	case why != "":
 		fmt.Fprintf(r.Stdout, "shim: root-run: would pass through (%s)\n", why)
 	case rc.enableKey() == "":
-		fmt.Fprintln(r.Stdout, "shim: root-run: would pass through (root configuration has neither rootSpool nor rootEndpoint)")
+		fmt.Fprintln(r.Stdout, "shim: root-run: would pass through (root configuration does not set rootSpool)")
 	default:
 		fmt.Fprintf(r.Stdout, "shim: root-run: would wrap (enabled by %s)\n", rc.enableKey())
 	}

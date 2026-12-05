@@ -202,9 +202,6 @@ func Run(d Deps) int {
 		fmt.Fprint(d.Stdout, config.Usage)
 		return 0
 	}
-	if opts.DeprecatedOTLPFlag {
-		fmt.Fprint(d.Stderr, config.DeprecatedOTLPNotice)
-	}
 	if opts.Check {
 		return r.check(opts)
 	}

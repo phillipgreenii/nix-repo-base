@@ -113,15 +113,8 @@ func TestCheckShim_RootTelemetryKeyMissing(t *testing.T) {
 	if len(shim) != 1 || !strings.Contains(shim[0].Message, "rootSpool") || !strings.Contains(shim[0].Message, "/state/otel-spool") {
 		t.Fatalf("missing root telemetry key not reported: %+v", shim)
 	}
-	// Either the new key or the legacy key counts as "root telemetry wanted".
-	for _, body := range []string{`{"rootSpool":true}`, `{"rootEndpoint":"http://127.0.0.1:4318"}`} {
-		if _, shim, _ = shimCheckRun(t, out, 0, rootCfg(t, body)); len(shim) != 0 {
-			t.Errorf("%s reported: %+v", body, shim)
-		}
-	}
-	// A leftover endpoint value is not compared with anything.
-	if _, shim, _ = shimCheckRun(t, out, 0, rootCfg(t, `{"rootEndpoint":"http://127.0.0.1:9999"}`)); len(shim) != 0 {
-		t.Errorf("legacy key value compared: %+v", shim)
+	if _, shim, _ = shimCheckRun(t, out, 0, rootCfg(t, `{"rootSpool":true}`)); len(shim) != 0 {
+		t.Errorf("rootSpool reported: %+v", shim)
 	}
 	// Unreadable root file, a per-run flag spool, or telemetry off: nothing to say.
 	if _, shim, _ = shimCheckRun(t, out, 0, func(_ *telemetrycfg.Resolution, env *doctorEnv) {

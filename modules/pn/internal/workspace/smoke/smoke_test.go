@@ -523,7 +523,7 @@ func TestSmoke_S40_NixWrapperTelemetryOff(t *testing.T) {
 // TestSmoke_S48_SpoolDefaultPath: telemetry.toml enabled = true and nothing else:
 // one pn run leaves valid trace and metric spool files under the default spool
 // directory with nothing extra on stderr; disabled writes nothing; a leftover
-// endpoint key prints exactly one deprecation notice.
+// endpoint key is inert and prints nothing.
 func TestSmoke_S48_SpoolDefaultPath(t *testing.T) {
 	runScenario(t, "s48-spool-default-path")
 }

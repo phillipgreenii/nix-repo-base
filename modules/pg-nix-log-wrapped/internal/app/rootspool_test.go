@@ -117,52 +117,20 @@ func TestRootSessionRequestsTheRootRole(t *testing.T) {
 	}
 }
 
-func TestDeprecatedEndpointFlagPrintsExactlyOneNoticeAndDoesNothingElse(t *testing.T) {
+func TestRemovedEndpointFlagIsAUsageError(t *testing.T) {
 	r := newRig(t, fakecmd.Spec{})
-	r.telemetryOff(t)
-	before := append([]string(nil), r.d.Environ...)
-	if code := r.run("--otlp-endpoint", "http://127.0.0.1:4318", "fake-nix", "build"); code != 0 {
-		t.Fatalf("code = %d", code)
+	if code := r.run("--otlp-endpoint", "http://127.0.0.1:4318", "fake-nix", "build"); code != 2 {
+		t.Fatalf("code = %d, want 2", code)
 	}
-	if got := r.stderr.String(); got != config.DeprecatedOTLPNotice || strings.Count(got, "\n") != 1 {
-		t.Errorf("stderr = %q", got)
-	}
-	// Nothing else: telemetry stays off, CMD is exec'd untouched.
-	if r.mem.calls != 0 || len(r.execs) != 1 || strings.Join(r.execs[0].env, "\x00") != strings.Join(before, "\x00") {
+	if r.mem.calls != 0 || len(r.execs) != 0 {
 		t.Errorf("calls=%d execs=%+v", r.mem.calls, r.execs)
 	}
-	// And it does not turn telemetry on for a user run.
-	if _, err := os.Stat(r.spool); err == nil {
-		t.Error("the deprecated flag created a spool")
-	}
 }
 
-func TestDeprecatedEndpointFlagDoesNotEnableRootTelemetry(t *testing.T) {
-	r := newSpoolRootRig(t, 0)
-	r.run("--otlp-endpoint", "http://x", "fake-nix")
-	if r.mem.calls != 0 {
-		t.Error("the deprecated flag enabled root telemetry")
-	}
-	if _, err := os.Stat(r.d.RootSpoolDir); err == nil {
-		t.Error("root spool created from the deprecated flag")
-	}
-}
-
-func TestNoNoticeWithoutTheDeprecatedFlag(t *testing.T) {
+func TestNoStderrNoiseForAPlainRun(t *testing.T) {
 	r := newRig(t, fakecmd.Spec{})
 	r.run("fake-nix")
 	if r.stderr.Len() != 0 {
 		t.Errorf("stderr = %q", r.stderr)
-	}
-}
-
-func TestLegacyRootEnableInputStillEnablesRootTelemetry(t *testing.T) {
-	r := newSpoolRootRig(t, 0)
-	r.d.Args = []string{"fake-nix"}
-	// A caller that still sets OTLPEndpoint keeps enabling root telemetry.
-	rr := &runner{Deps: r.d, getenv: envLookup(r.d.Environ)}
-	res := config.Resolve(config.Inputs{Opts: config.Options{OTLPEndpoint: "http://legacy"}, Euid: 0, RootSpoolDir: rr.RootSpoolDir})
-	if res.SpoolDir != rr.RootSpoolDir || !res.Root {
-		t.Errorf("%+v", res)
 	}
 }

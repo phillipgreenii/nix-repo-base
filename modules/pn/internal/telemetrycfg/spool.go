@@ -14,8 +14,7 @@ const (
 	SpoolSourceDefault = "default"
 )
 
-// NoticePrefix starts every deprecation notice pn prints about the retired
-// endpoint-based configuration.
+// NoticePrefix starts every telemetry line pn prints on stderr.
 const NoticePrefix = "pn: telemetry: "
 
 // SpoolResolution is the outcome of ResolveSpool.
@@ -42,8 +41,7 @@ type SpoolResolution struct {
 //  3. telemetry.toml `enabled = false` (off, whatever else is set);
 //  4. telemetry.toml `enabled = true` (on; spool_dir, else the default
 //     ${XDG_STATE_HOME:-$HOME/.local/state}/otel-spool);
-//  5. otherwise off (an absent `enabled` key is off: there is no endpoint to
-//     infer from).
+//  5. otherwise off (an absent `enabled` key is off).
 //
 // A root process never reads the user file: it is on only when the flag
 // enables it, and never derives a directory under a user's home. The spool
@@ -113,37 +111,4 @@ func DefaultSpoolDir(getenv func(string) string) string {
 		state = filepath.Join(home, ".local", "state")
 	}
 	return filepath.Join(state, "otel-spool")
-}
-
-// NoticeLeftoverEndpointKey is printed when telemetry.toml still carries the
-// retired endpoint key.
-func NoticeLeftoverEndpointKey() string {
-	return NoticePrefix + "telemetry.toml key \"endpoint\" is deprecated and ignored; telemetry now writes to a file spool (set spool_dir or --otel-spool-dir)"
-}
-
-// NoticeEnvEndpoint is printed when OTEL_EXPORTER_OTLP_ENDPOINT is set.
-func NoticeEnvEndpoint() string {
-	return NoticePrefix + EnvEndpoint + " is deprecated and ignored; telemetry now writes to a file spool (set spool_dir or --otel-spool-dir)"
-}
-
-// NoticeFlagEndpoint is printed when --otlp-endpoint is given.
-func NoticeFlagEndpoint() string {
-	return NoticePrefix + "--otlp-endpoint is deprecated and ignored; use --otel-spool-dir"
-}
-
-// DeprecationNotices returns the notice lines that apply to this run, in a
-// fixed order (flag, environment, file key); empty when none apply. fileEndpoint
-// is the endpoint value read from telemetry.toml ("" if absent).
-func DeprecationNotices(flags Flags, getenv func(string) string, fileEndpoint string) []string {
-	var out []string
-	if flags.Endpoint != "" {
-		out = append(out, NoticeFlagEndpoint())
-	}
-	if getenv != nil && getenv(EnvEndpoint) != "" {
-		out = append(out, NoticeEnvEndpoint())
-	}
-	if fileEndpoint != "" {
-		out = append(out, NoticeLeftoverEndpointKey())
-	}
-	return out
 }

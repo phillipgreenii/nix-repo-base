@@ -96,27 +96,21 @@ func (r *runner) shimDecide(tool string, cmd []string) (opts config.Options, why
 	}
 	opts = config.Options{MinSubstituteSpan: config.DefaultMinSubstituteSpan, Cmd: cmd}
 	allow := DefaultAllowlist()
-	legacy := false
 	if r.Euid == 0 {
 		rc, w := r.loadRootConfig()
 		if w != "" {
 			return opts, w
 		}
 		allow.Add(rc.Verbs)
-		wanted, legacyOnly := rc.wanted()
-		if !wanted {
-			return opts, "root configuration has neither rootSpool nor rootEndpoint"
+		if !rc.RootSpool {
+			return opts, "root configuration does not set rootSpool"
 		}
 		opts.RootSpool = true
-		legacy = legacyOnly
 	} else {
 		allow.Add(r.userVerbs())
 	}
 	if !allow.Wraps(tool, Subcommand(cmd)) {
 		return opts, "verb not on the allowlist"
-	}
-	if legacy {
-		fmt.Fprint(r.Stderr, DeprecatedRootEndpointNotice)
 	}
 	return opts, ""
 }

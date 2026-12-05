@@ -146,7 +146,7 @@ func (r *wrapRunner) rewrite(ctx context.Context, name string, args []string, op
 	}
 	// The user wrapper writes to this spool directory. The ROOT wrapper ignores
 	// the value (it always uses its own root spool); for root the flag is only
-	// the ENABLE signal. pn never passes --otlp-endpoint.
+	// the ENABLE signal.
 	flags = append(flags, "--otel-spool-dir", st.Res.SpoolDir)
 	if !sudo {
 		// A root wrapper ignores --log-dir and always logs to its own

@@ -7,7 +7,7 @@ import "strings"
 // the command tree runs (so even a failing parse is covered by one Shutdown),
 // which is earlier than cobra can hand us flag values.
 //
-// Recognised: --no-telemetry, --otlp-endpoint URL / --otlp-endpoint=URL,
+// Recognised: --no-telemetry, --otel-spool-dir DIR / --otel-spool-dir=DIR,
 // -v / --verbose. Scanning stops at a bare "--", and at the `nix` verb of
 // `pn workspace nix`: that verb disables flag parsing and forwards everything
 // after it to nix verbatim, where `-v` is nix's own flag. The cobra flags of
@@ -26,11 +26,6 @@ func ScanArgs(args []string) Flags {
 			f.NoTelemetry = true
 		case a == "-v" || a == "--verbose":
 			f.Verbose = true
-		case a == "--otlp-endpoint":
-			if i+1 < len(args) {
-				f.Endpoint = args[i+1]
-				i++
-			}
 		case a == "--otel-spool-dir":
 			if i+1 < len(args) {
 				f.SpoolDir = args[i+1]
@@ -38,8 +33,6 @@ func ScanArgs(args []string) Flags {
 			}
 		case strings.HasPrefix(a, "--otel-spool-dir="):
 			f.SpoolDir = strings.TrimPrefix(a, "--otel-spool-dir=")
-		case strings.HasPrefix(a, "--otlp-endpoint="):
-			f.Endpoint = strings.TrimPrefix(a, "--otlp-endpoint=")
 		}
 	}
 	return f

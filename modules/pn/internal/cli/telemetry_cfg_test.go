@@ -114,7 +114,6 @@ func TestNoTelemetryFlagAccepted(t *testing.T) {
 	for _, args := range [][]string{
 		{"--no-telemetry", "--version"},
 		{"--version", "--no-telemetry"},
-		{"--otlp-endpoint", "http://127.0.0.1:1", "--version"},
 	} {
 		out, _, err := run(t, args...)
 		if err != nil || out != "test\n" {
@@ -123,16 +122,15 @@ func TestNoTelemetryFlagAccepted(t *testing.T) {
 	}
 }
 
-// TestEnvEndpoint_PrintsExactlyOneNoticeAndStaysOff: OTEL_EXPORTER_OTLP_ENDPOINT
-// no longer enables telemetry; it yields exactly one deprecation line on
-// stderr, with or without -v, and nothing is connected to or written.
-func TestEnvEndpoint_PrintsExactlyOneNoticeAndStaysOff(t *testing.T) {
+// TestEnvEndpoint_IsInert: OTEL_EXPORTER_OTLP_ENDPOINT plays no part in
+// pn's telemetry; stderr stays empty, with or without -v, and nothing is
+// connected to or written.
+func TestEnvEndpoint_IsInert(t *testing.T) {
 	home := isolateTelemetryEnv(t)
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:1")
-	want := telemetrycfg.NoticeEnvEndpoint() + "\n"
 	for _, args := range [][]string{{"--version"}, {"-v", "--version"}} {
-		if _, e, _ := run(t, args...); e != want {
-			t.Errorf("%v: stderr = %q; want %q", args, e, want)
+		if _, e, _ := run(t, args...); e != "" {
+			t.Errorf("%v: stderr = %q; want empty", args, e)
 		}
 	}
 	if entries, _ := os.ReadDir(home); len(entries) != 0 {
@@ -170,7 +168,6 @@ func TestRootHelp_HasEscapeHatchTable(t *testing.T) {
 		"pg-nix-log-wrapped --check",
 		"OTEL_SDK_DISABLED=true",
 		"PG_NIX_LOG_DEBUG=1",
-		"--otlp-endpoint",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("pn --help missing %q:\n%s", want, out)
@@ -185,7 +182,7 @@ func TestWorkspaceHelp_DocumentsTelemetryEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_SDK_DISABLED", "PG_NIX_LOG_DISABLE",
+		"OTEL_SDK_DISABLED", "PG_NIX_LOG_DISABLE",
 		"PG_NIX_LOG_DEBUG", "PN_TRACE_HINT", "~/.config/pn/telemetry.toml",
 	} {
 		if !strings.Contains(out, want) {
@@ -295,8 +292,7 @@ url = "github:owner/myterm"
 
 // TestTomlEnabledFalse_OffPathWritesNothing: with telemetry.toml
 // `enabled = false` (and a leftover endpoint key) a pn run records no trace id,
-// creates no spool directory and prints only the one deprecation notice for
-// the leftover key.
+// creates no spool directory and prints no telemetry notice.
 func TestTomlEnabledFalse_OffPathWritesNothing(t *testing.T) {
 	home := isolateTelemetryEnv(t)
 	withTraceCmd(t)
@@ -316,8 +312,8 @@ func TestTomlEnabledFalse_OffPathWritesNothing(t *testing.T) {
 	if out != "payload\n" {
 		t.Errorf("stdout = %q", out)
 	}
-	if !strings.HasPrefix(errOut, telemetrycfg.NoticeLeftoverEndpointKey()+"\n") || strings.Count(errOut, "pn: telemetry: ") != 1 {
-		t.Errorf("want exactly the leftover-endpoint notice, got stderr %q", errOut)
+	if strings.Contains(errOut, "pn: telemetry: ") {
+		t.Errorf("a leftover endpoint key must print nothing, got stderr %q", errOut)
 	}
 	if _, err := os.Stat(spool); err == nil {
 		t.Error("off path created the spool directory")

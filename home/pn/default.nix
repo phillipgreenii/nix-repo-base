@@ -31,9 +31,8 @@
 # on every system that enables `phillipgreenii.pn`, whether or not telemetry is
 # on. Telemetry is written to a local spool directory that a user-run collector
 # ingests (no endpoint is involved): `telemetry.spool_dir` overrides the default
-# `${XDG_STATE_HOME}/otel-spool`. `telemetry.endpoint` is DEPRECATED: accepted,
-# ignored (never rendered) and reported through `warnings` until the machine
-# repo drops it. This layer is below support-apps, so it MUST NOT call
+# `${XDG_STATE_HOME}/otel-spool`. The old `telemetry.endpoint` option was
+# removed (setting it fails evaluation with a message naming `spool_dir`). This layer is below support-apps, so it MUST NOT call
 # mkEmitterEnv.
 {
   config,
@@ -59,8 +58,7 @@ let
   tcfg = cfg.telemetry;
 
   # telemetry.toml is written on EVERY system: `enabled` and `wrapper_path`
-  # always, `spool_dir` when non-null (null means the XDG default). The
-  # deprecated `endpoint` option is never rendered. `enabled = false` is the
+  # always, `spool_dir` when non-null (null means the XDG default). `enabled = false` is the
   # runtime off switch; precedence against the flag, the environment and the
   # force-off controls is ADR 0028 "Runtime configuration contract". The
   # wrapper_path is honoured by pn under sudo only if it resolves into
@@ -121,6 +119,12 @@ let
   };
 in
 {
+  imports = [
+    (lib.mkRemovedOptionModule [ "phillipgreenii" "pn" "telemetry" "endpoint" ]
+      "phillipgreenii.pn.telemetry.endpoint was removed: telemetry is written to a local spool directory, not an endpoint. Delete the option; use phillipgreenii.pn.telemetry.spool_dir to relocate the spool."
+    )
+  ];
+
   options.phillipgreenii.pn = {
     enable = mkEnableOption "pn personal-nix workspace tool";
 
@@ -261,17 +265,6 @@ in
         '';
       };
 
-      endpoint = mkOption {
-        type = types.nullOr types.str;
-        default = null;
-        visible = false;
-        description = ''
-          DEPRECATED and ignored: telemetry no longer uses an endpoint, so this
-          is never written to `~/.config/pn/telemetry.toml`. Setting it emits a
-          warning. Use `spool_dir` to relocate the spool. Will be removed.
-        '';
-      };
-
       wrapperPath = mkOption {
         type = types.str;
         default = lib.getExe pkgs.pg-nix-log-wrapped;
@@ -288,10 +281,6 @@ in
   };
 
   config = mkIf cfg.enable {
-    warnings =
-      lib.optional (tcfg.endpoint != null)
-        "phillipgreenii.pn.telemetry.endpoint is deprecated and ignored (telemetry uses a local spool directory now); remove it, and use phillipgreenii.pn.telemetry.spool_dir to relocate the spool.";
-
     # Always built to emit: the wrapper is installed on every system, enabled or
     # not (ADR 0028); whether it emits is the runtime `enabled` key.
     home = {

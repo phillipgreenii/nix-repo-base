@@ -25,20 +25,13 @@ type Options struct {
 	// OtelSpoolDir is --otel-spool-dir (a user wrapper's spool directory).
 	OtelSpoolDir string
 	// RootSpool says root telemetry was asked for: by --otel-spool-dir, or by
-	// the shim from the root configuration's rootSpool (or the tolerated old
-	// rootEndpoint) key. The directory value is ignored for a root wrapper.
-	RootSpool bool
-	// OTLPEndpoint is a legacy root enable input no longer assigned by the
-	// shim; a non-empty value is still honoured as "root telemetry wanted" and
-	// is never used otherwise. The --otlp-endpoint flag does NOT set it.
-	OTLPEndpoint string
-	// DeprecatedOTLPFlag is set when the wrapper itself received the
-	// deprecated --otlp-endpoint flag (a no-op).
-	DeprecatedOTLPFlag bool
-	LogDir             string
-	MinSubstituteSpan  time.Duration
-	Check              bool
-	Help               bool
+	// the shim from the root configuration's rootSpool key. The directory
+	// value is ignored for a root wrapper.
+	RootSpool         bool
+	LogDir            string
+	MinSubstituteSpan time.Duration
+	Check             bool
+	Help              bool
 	// Cmd is CMD followed by its arguments, exactly as given.
 	Cmd []string
 }
@@ -67,7 +60,7 @@ func ParseArgs(args []string) (Options, error) {
 			o.Check = true
 		case "--help", "-h":
 			o.Help = true
-		case "--traceparent", "--otlp-endpoint", "--otel-spool-dir", "--log-dir", "--min-substitute-span":
+		case "--traceparent", "--otel-spool-dir", "--log-dir", "--min-substitute-span":
 			if !hasVal {
 				if i+1 >= len(args) {
 					return o, fmt.Errorf("%w: %s needs a value", ErrUsage, name)
@@ -78,8 +71,6 @@ func ParseArgs(args []string) (Options, error) {
 			switch name {
 			case "--traceparent":
 				o.Traceparent = val
-			case "--otlp-endpoint":
-				o.DeprecatedOTLPFlag = true
 			case "--otel-spool-dir":
 				o.OtelSpoolDir = val
 				o.RootSpool = true
@@ -115,14 +106,9 @@ Spool directory precedence (non-root): --otel-spool-dir, then "spool_dir" in
 says "enabled = true". A root wrapper ignores the flag's value and always uses
 /var/log/pg-nix-log-wrapped-spool.
 
---otlp-endpoint is deprecated and does nothing.
-
 Escape hatches: PG_NIX_LOG_DISABLE=1 or OTEL_SDK_DISABLED=true run CMD
 unmodified; PG_NIX_LOG_DEBUG=1 prints diagnostics to stderr.
 `
-
-// DeprecatedOTLPNotice is printed once when the wrapper receives --otlp-endpoint.
-const DeprecatedOTLPNotice = "pg-nix-log-wrapped: --otlp-endpoint is deprecated and ignored; telemetry is written to a spool directory (--otel-spool-dir)\n"
 
 // DefaultRootSpoolDir is where a root wrapper writes its spool: a sibling of
 // the private root log directory, readable by the user-run collector.
@@ -191,9 +177,8 @@ type fileConfig struct {
 }
 
 // Resolve applies the precedence (ADR 0028, "Runtime configuration
-// contract"). A root wrapper (Euid 0) turns telemetry on when RootSpool is set
-// or the legacy OTLPEndpoint is non-empty, always uses the root spool
-// directory, and reads neither env nor files. Otherwise: the --otel-spool-dir
+// contract"). A root wrapper (Euid 0) turns telemetry on when RootSpool is
+// set, always uses the root spool directory, and reads neither env nor files. Otherwise: the --otel-spool-dir
 // flag (explicit, beats the file's enabled = false), then the file's enabled
 // (absent means off), then spool_dir from the file, then the XDG default.
 // OTEL_EXPORTER_OTLP_ENDPOINT and the file's endpoint key play no part.
@@ -202,7 +187,7 @@ func Resolve(in Inputs) Resolved {
 	r.Traceparent = in.Opts.Traceparent
 	if in.Euid == 0 {
 		r.Root = true
-		if !in.Opts.RootSpool && in.Opts.OTLPEndpoint == "" {
+		if !in.Opts.RootSpool {
 			r.Off = OffRootNotWanted
 			return r
 		}
