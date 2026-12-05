@@ -285,7 +285,7 @@ Do not retry in a loop; free space (the message names the remedy, default `pn st
 the work, or escalate. `--allow-low-disk` (build, apply, upgrade) is for an operator at a real
 terminal only: it prompts `Proceed anyway? [y/N]` (end of input is No) and is a usage error (exit 2,
 nothing runs) when stdin is not a terminal; agents never ask for it. Settings live in
-`~/.config/pn/rebuild.toml` (`[disk_guard]` `mode` = `refuse`|`warn`|`off`, `floor_gb`,
+`~/.config/pn/rebuild.toml` (`[disk_guard]` `mode` = `refuse`|`warn`|`off`; the home option defaults to `warn`, operator ruling Phillip 2026-12-04, `floor_gb`,
 `growth_allowance_gb`, `max_growth_allowance_gb`, `remedy`), rendered by the home option
 `phillipgreenii.pn.rebuild.diskGuard`; a value that weakens the guard is honoured only from a file
 under `/nix/store`. A measurement error never blocks (one warning, verdict `unknown`). An apply that

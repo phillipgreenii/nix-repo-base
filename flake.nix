@@ -3315,12 +3315,12 @@
                 else
                   ''
                     set -eu
-                    grep -x 'mode = "refuse"' ${r.defaultSource}
+                    grep -x 'mode = "warn"' ${r.defaultSource}
                     grep -x 'floor_gb = 12' ${r.defaultSource}
                     grep -x 'growth_allowance_gb = 22' ${r.defaultSource}
                     grep -x 'max_growth_allowance_gb = 28' ${r.defaultSource}
                     grep -x 'remedy = "pn store audit"' ${r.defaultSource}
-                    grep -x 'mode = "warn"' ${r.warnSource}
+                    grep -x 'mode = "off"' ${r.offSource}
                     touch $out
                   ''
               );

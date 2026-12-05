@@ -211,12 +211,13 @@ in
           "warn"
           "off"
         ];
-        default = "refuse";
+        default = "warn";
         description = ''
           What `pn workspace build/apply/upgrade` do when the nix store volume has
           less free space than floorGb plus the growth allowance: `refuse` exits 73
           without building, `warn` prints one warning and proceeds, `off` never
-          measures. Rendered to `~/.config/pn/rebuild.toml`.
+          measures. Rendered to `~/.config/pn/rebuild.toml`. The default is `warn` (operator
+          ruling, Phillip, 2026-12-04: "i want it to be warn").
         '';
       };
       floorGb = mkOption {

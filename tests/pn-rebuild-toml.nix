@@ -1,6 +1,6 @@
 # Eval-level test for the pn rebuild.toml disk-guard rendering. Evaluates
 # home/pn/default.nix with a stubbed home-manager option surface and returns the
-# generated file source for the defaults and for mode = "warn", plus whether an
+# generated file source for the defaults (mode = "warn") and for mode = "off" (a non-default value), plus whether an
 # invalid mode fails evaluation. Consumed by the pn-rebuild-toml flake check,
 # which reads the sources inside a runCommand (no import from derivation).
 { pkgs }:
@@ -50,7 +50,7 @@ let
 in
 {
   defaultSource = (mk { }).home.file.${key}.source;
-  warnSource = (mk { mode = "warn"; }).home.file.${key}.source;
+  offSource = (mk { mode = "off"; }).home.file.${key}.source;
   bogusFails =
     !(builtins.tryEval (mk { mode = "bogus"; }).phillipgreenii.pn.rebuild.diskGuard.mode).success;
 }
