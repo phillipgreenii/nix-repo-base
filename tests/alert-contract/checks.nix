@@ -165,6 +165,36 @@ in
     runner = ''alert-contract-check log-rules "$d/rules.yaml" "$d/fixtures" 2>&1 >/dev/null'';
   };
   # Every gated good rule, with its gate removed, fails H3-NO-GATE (one line per uid).
+  # A rendered rule set whose option-driven threshold differs from the baseline fails C7: the checks
+  # really run over the rendered file (renderedRuleSets), not over a pinned literal.
+  alert-contract-negative-rendered-threshold =
+    let
+      dir = pkgs.runCommand "alert-rules-neg-rendered" { } ''
+        mkdir -p $out
+        sed 's/avg(node_load15) > 4/avg(node_load15) > 5/' ${./good/rules/prom/rules.yaml} > $out/rules.yaml
+        cp -r ${./good/rules/prom/tests} $out/tests
+      '';
+      config = pkgs.writeText "alert-contract-neg-rendered.json" (
+        builtins.toJSON {
+          prometheusRuleFiles = [ "${dir}/rules.yaml" ];
+          runbookDirs.good = ./good/rules/prom/runbooks;
+          portRecord = ./good/alerting/port-record.json;
+          baselineDir = ./good/alerting/grafana-baseline;
+        }
+      );
+    in
+    pkgs.runCommand "alert-contract-negative-rendered-threshold" { nativeBuildInputs = [ tool ]; } ''
+      set +e
+      err=$(alert-contract-check c7 --config ${config} 2>&1 >/dev/null)
+      rc=$?
+      set -e
+      [ "$rc" -eq 1 ] && printf '%s\n' "$err" | grep -q '^C7-' || {
+        echo "want exit 1 and a C7- line, got exit $rc:" >&2
+        printf '%s\n' "$err" >&2
+        exit 1
+      }
+      touch $out
+    '';
   alert-contract-negative-h3-ungated =
     pkgs.runCommand "alert-contract-negative-h3-ungated" { nativeBuildInputs = [ tool ]; }
       ''

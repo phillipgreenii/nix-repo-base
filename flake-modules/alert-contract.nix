@@ -18,9 +18,27 @@ let
   # lone path into the store without them. Interpolating the file's directory stores the whole
   # directory, so the file is referenced through it.
   withSiblings = p: "${builtins.dirOf p}/${builtins.baseNameOf p}";
-  configJson = {
-    prometheusRuleFiles = map withSiblings cfg.prometheusRuleFiles;
-    lokiRuleFiles = map withSiblings cfg.lokiRuleFiles;
+  # The rule files of the rendered sets of one engine, built for `pkgs`: each set is a store
+  # directory holding rules.yaml (the text its `text` function renders from the module options) and
+  # a copy of its committed `tests/` directory, so every check reads it as it reads a source file.
+  # The rendering runs inside a build derivation (no import from derivation).
+  renderedFiles =
+    pkgs: engine:
+    lib.mapAttrsToList (
+      name: set:
+      let
+        dir = pkgs.runCommand "alert-rules-${name}" { rules = set.text pkgs; } ''
+          mkdir -p $out
+          printf '%s\n' "$rules" > $out/rules.yaml
+          cp -r ${set.tests} $out/tests
+          chmod -R u+w $out
+        '';
+      in
+      "${dir}/rules.yaml"
+    ) (lib.filterAttrs (_: set: set.engine == engine) cfg.renderedRuleSets);
+  configJson = pkgs: {
+    prometheusRuleFiles = map withSiblings cfg.prometheusRuleFiles ++ renderedFiles pkgs "prometheus";
+    lokiRuleFiles = map withSiblings cfg.lokiRuleFiles ++ renderedFiles pkgs "loki";
     inherit (cfg)
       repo
       grafanaRuleFiles
@@ -45,6 +63,37 @@ in
     };
     prometheusRuleFiles = pathList;
     lokiRuleFiles = pathList;
+    renderedRuleSets = mkOption {
+      default = { };
+      description = ''
+        Rule files whose values come from module options, by set name. `text` receives `pkgs` and
+        returns the rule YAML as a string, rendered from the option values (or their defaults) the
+        repo's checks run over; `tests` is the committed tests directory copied beside it. The
+        checks run over the rendered file exactly as over a registered source file, so C1 to C8
+        apply; a machine's own option values take effect in the machine build, not here.
+      '';
+      type = types.attrsOf (
+        types.submodule {
+          options = {
+            engine = mkOption {
+              type = types.enum [
+                "prometheus"
+                "loki"
+              ];
+              default = "prometheus";
+            };
+            text = mkOption {
+              type = types.functionTo types.str;
+              description = "pkgs -> the rule YAML text.";
+            };
+            tests = mkOption {
+              type = types.path;
+              description = "The committed tests directory (tests/*.test.yaml, tests/loki/) of the set.";
+            };
+          };
+        }
+      );
+    };
     grafanaRuleFiles = pathList;
     grafanaDeleteFiles = pathList;
     runbookDirs = mkOption {
@@ -92,7 +141,7 @@ in
     { pkgs, ... }:
     let
       tool = import ../modules/alert-contract-check { inherit pkgs; };
-      configFile = pkgs.writeText "alert-contract-config.json" (builtins.toJSON configJson);
+      configFile = pkgs.writeText "alert-contract-config.json" (builtins.toJSON (configJson pkgs));
       mk =
         id:
         pkgs.runCommand "alert-contract-${id}" { nativeBuildInputs = [ tool ]; } ''

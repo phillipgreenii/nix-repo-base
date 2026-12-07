@@ -380,10 +380,13 @@ cannot see a rendered Grafana uid that is also ported, and X1 is the guard for t
 registers in `prometheusRuleFiles` and `lokiRuleFiles` only files that satisfy C6 and C8, that is
 files whose rules are on `ported` or `new-rules` and that have a `tests/` directory; a native file
 the repo owns that is not a port and has no tests (the R5 meta-rules) stays unregistered at repo
-level and is checked by X4 in the machine build. A rule option whose value is a threshold or window
-rendered into a Grafana rule becomes a literal in the native rule file, and the module MUST pin the
-option to that literal with an assertion, because a native rule file is a static file the checks
-and tests read as it is.
+level and is checked by X4 in the machine build. A rule file whose threshold or window comes from a
+module option MUST stay configurable per machine: the repo registers it in
+`phillipgreenii.alertContract.renderedRuleSets.<name>` with `text` (a function from `pkgs` to the
+rule YAML, rendered from the option values or defaults the repo's checks run over), `engine` and
+`tests` (the committed tests directory). The flake module renders it inside a build derivation,
+copies `tests` beside it and runs C1 to C8 over it exactly as over a registered source file. A
+machine's own values are rendered in the machine build, where X1 to X5 check them.
 
 | Check | Requirement                                                                                                                                                                                                                                                                                     |
 | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -559,9 +562,16 @@ harness. R8 is written directly from the operator's ruling and is not a numbered
 2. C7 / R7 `keep_firing_for`: a baseline empty `exp_alerts` at `eval_time` t is matched by a native
    empty `exp_alerts` at any t' with t <= t' <= t + `keep_firing_for` (landed by the separate C7
    case-mapping change and named in the R7 bullet).
-3. R1 / S1 thresholds that are module options: a native rule file is a static file, so an
-   option-driven value becomes a literal in it and the module pins the option to that literal with
-   an assertion (page text under "Contract checks"; no new registration mechanism).
+3. R1 / S1 thresholds that are module options: a rule whose threshold or window comes from a module
+   option stays configurable per machine (operator ruling, Phillip, 2026-12-07: "we should support
+   parameters because on different machines, different values for different rules would be
+   needed"). The repo registers it in `phillipgreenii.alertContract.renderedRuleSets.<name>`
+   (`engine`, `text`, `tests`) instead of `prometheusRuleFiles` or `lokiRuleFiles`; the flake module
+   renders `text` in a build derivation beside a copy of the committed `tests` directory and runs
+   C1 to C8 over that store path (candidate b; the `templates` option, candidate a, was rejected
+   because it needs a per-instance fixture list and does not give a plain rule file its own
+   tests). The pin-with-assertion rule is dropped. Negative fixture:
+   `alert-contract-negative-rendered-threshold`.
 4. C7 annotations: C7 compares the `title` once per rule through the static field diff
    (`C7-FIELD-DIFF`, new negative fixture `c7-field-diff-title`) and no longer demands it in every
    case; it compares `exp_annotations` only when the native case lists them (R7).
