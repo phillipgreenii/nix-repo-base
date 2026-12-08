@@ -1,4 +1,4 @@
-# A consumer-stuck rule without its producer-backoff clause.
+# A consumer-stuck rule without its host-busy clause.
 groups:
   - name: g
     rules:

@@ -126,12 +126,12 @@ let
           repo = "consumer-fixture";
           grafanaRuleFiles = [ ./good-sleep/grafana.yaml ];
           testRoots = [ ./good-sleep/rule-tests ];
-          causes.producer-backoff = {
+          causes.host-busy = {
             metrics = [
               "pg_connector_github_consumer_oldest_unacked_age_seconds"
               "pg_repo_runner_tips_last_run_timestamp_seconds"
             ];
-            clause = "unless on() (max_over_time(pg_router_producer_load_backoff[10m]) > 0)";
+            clause = "unless on() (max_over_time(example_host_busy[10m]) > 0)";
           };
           counterReplacements.pg_router_requirement_blocked_total = "pg_router_requirement_blocked_seconds_total";
         };

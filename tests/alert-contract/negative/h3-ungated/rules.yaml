@@ -14,7 +14,7 @@ groups:
               datasourceUid: prometheus,
               model:
                 {
-                  expr: 'max by (consumer, query) (pg_connector_github_consumer_oldest_unacked_age_seconds{consumer!~"pg-desk-freshness-.+"}) unless on() (max_over_time(pg_router_producer_load_backoff[10m]) > 0)',
+                  expr: 'max by (consumer, query) (pg_connector_github_consumer_oldest_unacked_age_seconds{consumer!~"pg-desk-freshness-.+"}) unless on() (max_over_time(example_host_busy[10m]) > 0)',
                 },
             }
           - {
@@ -130,7 +130,7 @@ groups:
               datasourceUid: prometheus,
               model:
                 {
-                  expr: 'time() - max by (repo) (max_over_time(pg_repo_runner_tips_last_run_timestamp_seconds[1d])) unless on(repo) label_replace(sum by (role) (increase(pg_router_requirement_blocked_seconds_total{role=~"repo-tip-source-.+"}[30m])) > 0, "repo", "$1", "role", "repo-tip-source-(.+)") unless on() (max_over_time(pg_router_producer_load_backoff[10m]) > 0)',
+                  expr: 'time() - max by (repo) (max_over_time(pg_repo_runner_tips_last_run_timestamp_seconds[1d])) unless on(repo) label_replace(sum by (role) (increase(pg_router_requirement_blocked_seconds_total{role=~"repo-tip-source-.+"}[30m])) > 0, "repo", "$1", "role", "repo-tip-source-(.+)") unless on() (max_over_time(example_host_busy[10m]) > 0)',
                 },
             }
           - {

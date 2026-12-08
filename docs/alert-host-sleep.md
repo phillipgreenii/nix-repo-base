@@ -202,7 +202,7 @@ was seen on 2026-12-01.
   - `loki-wal-disk-usage-high` flaps; its proposed fix is `max_over_time[3m]`.
 - **By-design causes.** The consumer-stuck rules (`pg-connector-github-alerts.yaml:284` and
   `pg-connector-issue-jira-daemon-alerts.yaml:192`) need both the gate and
-  `unless on() (max_over_time(pg_router_producer_load_backoff[10m]) > 0)`.
+  `unless on() (max_over_time(example_host_busy[10m]) > 0)`.
 
 ## Checks
 
