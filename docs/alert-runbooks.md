@@ -378,9 +378,9 @@ Which files a repo registers. `grafanaRuleFiles` lists only plain files in the s
 a native check reads a path; a Grafana rule file rendered by Nix cannot be listed, so C6-DOUBLE
 cannot see a rendered Grafana uid that is also ported, and X1 is the guard for those. A repo
 registers in `prometheusRuleFiles` and `lokiRuleFiles` only files that satisfy C6 and C8, that is
-files whose rules are on `ported` or `new-rules` and that have a `tests/` directory; a native file
-the repo owns that is not a port and has no tests (the R5 meta-rules) stays unregistered at repo
-level and is checked by X4 in the machine build. A rule file whose threshold or window comes from a
+files whose rules are on `ported` or `new-rules` and that have a `tests/` directory. Every native
+rule file a repo owns, the R5 meta-rules included, MUST be registered this way, so a broken rule is
+found at repo level; X4 still checks in the machine build that the meta-rules are present. A rule file whose threshold or window comes from a
 module option MUST stay configurable per machine: the repo registers it in
 `phillipgreenii.alertContract.renderedRuleSets.<name>` with `text` (a function from `pkgs` to the
 rule YAML, rendered from the option values or defaults the repo's checks run over), `engine` and
@@ -579,9 +579,12 @@ harness. R8 is written directly from the operator's ruling and is not a numbered
    `flakeModules.alert-contract` is what turns the checks on (page text under "Contract checks").
 6. S1 `grafanaRuleFiles` / C6: `grafanaRuleFiles` lists only plain files; X1 guards rendered Grafana
    rules (page text under "Contract checks").
-7. S5 which rule files a repo registers (C6, C8): a native non-port file without tests, such as the
-   R5 meta-rules, stays unregistered at repo level and X4 checks it (page text under "Contract
-   checks"); giving the meta-rules tests and `new-rules` entries is a follow-up, not an amendment.
+7. S5 which rule files a repo registers (C6, C8): every native rule file a repo owns, the R5
+   meta-rules included, MUST be registered at repo level (`prometheusRuleFiles` / `lokiRuleFiles`,
+   or `renderedRuleSets` when option-driven) with a `tests/` directory and an entry on `ported` or
+   `new-rules`, so C1 to C8 run over it; X4's meta-rule presence check stays as a machine-level
+   guard (page text under "Contract checks"). Operator ruling (Phillip, 2026-12-08, interactive
+   session, verbatim): "we need to be able to identify broken rules at the repo level."
 8. R4 / C7 / C8-NO-DATA: a rule whose baseline query ends in `or vector(0)` is exempt from the
    absence form and the no-data case (R4; `never_empty` in the tool; new good-fixture rule
    `good-heartbeat` and negative fixture `c7-field-diff-nodata`).
