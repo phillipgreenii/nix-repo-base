@@ -276,6 +276,12 @@ When a Grafana rule file is ported to a native Prometheus rule file (the move de
 - `sleep_class` and `sleep_waive` survive as ordinary annotations, and `keep_firing_for` is read as
   `keepFiringFor`.
 - The file moves from `grafanaRuleFiles` to `prometheusRuleFiles` in the repo's config.
+- A gate or bridge added during the port changes the rule's inputs, so C7 (pilot amendment 13 in
+  [alert-runbooks.md](alert-runbooks.md), operator ruling `Phillip, 2026-12-08: "a+"`) lets the
+  native case file add the awake `up{job="prometheus"}` series and run at a finer step, and lets a
+  `persistent` rule add `keep_firing_for` of 15m or more. Rewrite each baseline case at the finer
+  step (a linear `a+bxN` at half the step is `a+(b/2)x(2N)`); every other series MUST keep the
+  baseline's values, and equivalence between sample points is approximate.
 - The H4 sizing assumes Grafana's replay of missed evaluations. Re-checking it for native Prometheus
   evaluation is a follow-up on the migration, and until then the sizing stands as written.
 

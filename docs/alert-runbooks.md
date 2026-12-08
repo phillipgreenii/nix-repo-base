@@ -135,7 +135,8 @@ groups:
     the `title` is compared once per rule by the static field diff (the native `title` annotation
     equals the baseline `title`), so a native case need not repeat it; a native `exp_alerts` entry is
     compared on annotations only when it lists `exp_annotations`, and promtool then requires the
-    FULL annotation set of the rule (`title`, `summary`, `description`, `runbook_id`);
+    FULL annotation set of the rule (`title`, `summary`, `description`, `runbook_id`); the host-sleep
+    exceptions to "identical `input_series`" are in pilot amendment 13;
   - a static field diff per uid between the baseline Grafana rule and the Prometheus rule: `for`,
     `keepFiringFor` to `keep_firing_for`, labels, severity, group interval, the `title` annotation,
     and `noDataState: Alerting` to an R4 form with a no-data test case;
@@ -601,6 +602,27 @@ Alerting`).
     dependency-free reader package is added here.
 12. C6 / S1 retired list: a rule retired before its app's port stays only in the delete file, with no
     port-record entry (page text under "Port record"); no `legacy-deletes` key is added.
+13. C7 / R7 host-sleep gates and bridges (operator ruling, `Phillip, 2026-12-08: "a+"`): a native
+    twin of a baseline case MAY (a) add the awake series `up{job="prometheus"}` to
+    `input_series`, (b) run at a finer `interval` than the baseline
+    case when the baseline interval is a whole multiple of it (the factor f), and a rule declaring
+    `sleep_class: persistent` MAY carry `keep_firing_for` of 15m or more where the baseline has a
+    shorter one (the H6 bridge). The twin's other series MUST still equal the baseline's. At factor
+    f a baseline series is read on the twin's grid: a held value or a blank (`_`, `_xN`, `stale`)
+    is repeated f times, and a linear `a+bxN` becomes the series `a+(b/f)x(fN)`; a twin that
+    writes those values passes. Equivalence between sample points is therefore approximate. What
+    C7 still guarantees: title, `for`, labels, group interval, absence arm, every baseline case
+    present with equal non-`up` values at the baseline's own sample times, and equal
+    `exp_alerts` at the same `eval_time`. What it no longer proves: (1) that the twin has no extra
+    `up{job="prometheus"}` series, which C7 does not name (the sleep checks H3 and H4 judge the gate's
+    form and size); (2) that a baseline read at a finer step behaves the same between samples: the
+    reading is exact for a plain gauge read of a held or linear series at the baseline's own sample
+    times, and approximate for `sum_over_time`, `count_over_time` and rate-like windows over a
+    resampled series, and the tail after a linear series' last sample is not represented; (3) that a
+    persistent rule's baseline quiet case is quiet at the same time: the native quiet case may be
+    satisfied up to the `keep_firing_for` bridge (15m or more) later. Negative fixtures:
+    `c7-gate-series-changed`, `c7-bridge-wrong-class`, `c7-linear-resample-differs`; positive fixture
+    `alert-contract-good-c7-sleep`.
 
 Pending the operator: the pilot closes only when the line
 `Operator confirmed: <date>, "<the operator's words>"` is added here after the operator writes the

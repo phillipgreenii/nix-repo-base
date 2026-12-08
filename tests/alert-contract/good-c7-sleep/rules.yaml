@@ -1,0 +1,53 @@
+groups:
+  - name: g
+    interval: 1m
+    rules:
+      - alert: gate-a
+        expr: (max(age_seconds) > 100) and on() (sum_over_time(up{job="prometheus"}[5m]) >= 8)
+        for: 10m
+        labels:
+          rule_uid: gate-a
+          severity: warning
+        annotations:
+          title: T
+          summary: S
+          description: D
+          runbook_id: app/rb
+          sleep_class: staleness
+      - alert: bridge-b
+        expr: max(lag_seconds) > 120
+        for: 10m
+        keep_firing_for: 15m
+        labels:
+          rule_uid: bridge-b
+          severity: warning
+        annotations:
+          title: T
+          summary: S
+          description: D
+          runbook_id: app/rb
+          sleep_class: persistent
+      - alert: lin-c
+        expr: (max(age_seconds) > 600) and on() (sum_over_time(up{job="prometheus"}[5m]) >= 8)
+        for: 5m
+        labels:
+          rule_uid: lin-c
+          severity: warning
+        annotations:
+          title: T
+          summary: S
+          description: D
+          runbook_id: app/rb
+          sleep_class: staleness
+      - alert: lin-d
+        expr: (max(rem_seconds) < 1200) and on() (sum_over_time(up{job="prometheus"}[5m]) >= 8)
+        for: 5m
+        labels:
+          rule_uid: lin-d
+          severity: warning
+        annotations:
+          title: T
+          summary: S
+          description: D
+          runbook_id: app/rb
+          sleep_class: staleness

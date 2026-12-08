@@ -246,6 +246,23 @@ in
         [ "$rc" -eq 2 ] || { echo "syntax error: want exit 2, got $rc" >&2; exit 1; }
         touch $out
       '';
+  # A ported rule may add a sleep gate (an extra up{job="prometheus"} series in its twin cases, at a finer
+  # interval) or, for a persistent rule, a keep_firing_for bridge of 15m or more: C7 still passes.
+  alert-contract-good-c7-sleep =
+    pkgs.runCommand "alert-contract-good-c7-sleep"
+      {
+        nativeBuildInputs = [
+          tool
+          pkgs.prometheus.cli
+        ];
+      }
+      ''
+        cd ${./good-c7-sleep}
+        for id in c7 c8 h3 h6 h8; do
+          alert-contract-check $id --config config.json --root .
+        done
+        touch $out
+      '';
   # The module hands a consumer the check attribute, and the check builds over the good fixture.
   alert-host-sleep-module =
     assert hostSleepConsumer.checks.${system} ? alert-host-sleep;

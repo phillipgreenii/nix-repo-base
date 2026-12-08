@@ -1,0 +1,18 @@
+rule_files:
+  - rules.yml
+evaluation_interval: 1m
+tests:
+  - name: linear series crossing the bar fires, before it does not
+    interval: 1m
+    input_series:
+      - series: rem_seconds{job="app"}
+        values: "2400-60x30"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: lin-d
+        exp_alerts: []
+      - eval_time: 28m
+        alertname: lin-d
+        exp_alerts:
+          - exp_labels:
+              severity: warning

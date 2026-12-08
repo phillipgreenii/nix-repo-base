@@ -1,0 +1,6 @@
+{
+  "prometheusRuleFiles": ["rules.yaml"],
+  "testRoots": ["tests"],
+  "portRecord": "port-record.json",
+  "baselineDir": "b"
+}

@@ -1,0 +1,38 @@
+rule_files:
+  - ../rules.yaml
+evaluation_interval: 20s
+tests:
+  - name: linear series crossing the bar fires, before it does not
+    interval: 20s
+    input_series:
+      - series: rem_seconds{job="app"}
+        values: "2400-21x90"
+      - series: up{job="prometheus"}
+        values: "1x91"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: lin-d
+        exp_alerts: []
+      - eval_time: 28m
+        alertname: lin-d
+        exp_alerts:
+          - exp_labels:
+              rule_uid: lin-d
+              severity: warning
+            exp_annotations:
+              title: T
+              summary: S
+              description: D
+              runbook_id: app/rb
+              sleep_class: staleness
+  - name: host asleep (gap in the self-scrape) is quiet
+    interval: 20s
+    input_series:
+      - series: rem_seconds{job="app"}
+        values: "2400-21x90"
+      - series: up{job="prometheus"}
+        values: "1x22 _x45 1x22"
+    alert_rule_test:
+      - eval_time: 22m
+        alertname: lin-d
+        exp_alerts: []

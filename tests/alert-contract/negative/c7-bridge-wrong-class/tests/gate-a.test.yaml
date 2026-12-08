@@ -1,0 +1,38 @@
+rule_files:
+  - ../rules.yaml
+evaluation_interval: 30s
+tests:
+  - name: held age over the bar fires, under it never does
+    interval: 30s
+    input_series:
+      - series: age_seconds{job="app"}
+        values: "300x81"
+      - series: up{job="prometheus"}
+        values: "1x81"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: gate-a
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: gate-a
+        exp_alerts:
+          - exp_labels:
+              rule_uid: gate-a
+              severity: warning
+            exp_annotations:
+              title: T
+              summary: S
+              description: D
+              runbook_id: app/rb
+              sleep_class: staleness
+  - name: host asleep (gap in the self-scrape) is quiet
+    interval: 30s
+    input_series:
+      - series: age_seconds{job="app"}
+        values: "300x81"
+      - series: up{job="prometheus"}
+        values: "1x40 _x40 1x20"
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: gate-a
+        exp_alerts: []

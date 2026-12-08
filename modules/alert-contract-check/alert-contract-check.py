@@ -14,6 +14,7 @@
 
 import hashlib
 import json
+import math
 import operator
 import os
 import re
@@ -610,6 +611,103 @@ def native_tests(cfg, rule):
     return [group for _, doc in promtool_tests(rule["file"]) for group in doc.get("tests") or []]
 
 
+# Option (a) pilot amendment: sleep gates and bridges added to a ported rule.
+BRIDGE_MIN_SECONDS = 900.0  # H6: a persistent rule's keep_firing_for bridge is 15m or more
+
+
+def _is_awake_series(entry):
+    try:
+        return sl.is_up_prometheus(promql.parse(str(entry.get("series", ""))))
+    except promql.PromqlSyntax:
+        return False
+
+
+_NUM = r"[-+]?(?:Inf|NaN|(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]+)?)"
+_LINEAR = re.compile(r"^(?P<a>" + _NUM + r")(?P<sign>[+-])(?P<b>(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]+)?)x(?P<n>\d+)$")
+_REPEAT = re.compile(r"^(?P<a>" + _NUM + r")x(?P<n>\d+)$")
+
+
+def _tokens(values):
+    """The promtool tokens of a `values` string as ("hold", [sample, ...]) (a sample is None for a blank,
+    "stale", or a float) or ("linear", a, signed_b, n) for `a+bxn`; None when a token is not understood."""
+    out = []
+    for token in str(values).split():
+        if token == "_":
+            out.append(("hold", [None]))
+        elif token == "stale":
+            out.append(("hold", ["stale"]))
+        elif re.match(r"^_x\d+$", token):
+            out.append(("hold", [None] * int(token[2:])))
+        elif _LINEAR.match(token):
+            m = _LINEAR.match(token)
+            b = float(m.group("b")) * (-1 if m.group("sign") == "-" else 1)
+            out.append(("linear", float(m.group("a")), b, int(m.group("n"))))
+        elif _REPEAT.match(token):
+            m = _REPEAT.match(token)
+            out.append(("hold", [float(m.group("a"))] * (int(m.group("n")) + 1)))
+        elif re.match(r"^" + _NUM + r"$", token):
+            out.append(("hold", [float(token)]))
+        else:
+            return None
+    return out
+
+
+def _samples(values, factor=1):
+    """One sample per step of a promtool `values` string read at `factor` times its step: a held value or a
+    blank is repeated `factor` times (exact for a plain gauge read), a linear `a+bxN` becomes the series
+    `a+(b/factor)x(factor*N)` (exact at the baseline's own sample times, interpolated between them). A
+    linear token followed by another token is padded with its last value to the end of its interval. None
+    when a token is not understood."""
+    tokens = _tokens(values)
+    if tokens is None:
+        return None
+    out = []
+    for i, tok in enumerate(tokens):
+        if tok[0] == "hold":
+            out.extend(sample for sample in tok[1] for _ in range(factor))
+        else:
+            _, a, b, n = tok
+            out.extend(a + b * k / factor for k in range(factor * n + 1))
+            if i + 1 < len(tokens):
+                out.extend([a + b * n] * (factor - 1))
+    return out
+
+
+def _sample_eq(x, y):
+    if isinstance(x, float) and isinstance(y, float):
+        return (x != x and y != y) or math.isclose(x, y, rel_tol=1e-9, abs_tol=1e-9)
+    return x == y
+
+
+def series_match(base, twin, factor=1, drop_awake=False):
+    """True when a native case's `twin` input_series list equals the baseline's `base` list, ignoring the
+    awake `up{job="prometheus"}` series of the twin when `drop_awake`. At `factor` 1 the values strings are
+    compared as written; above 1 the twin runs at 1/factor of the baseline's step and the baseline is
+    resampled to it (see `_samples`)."""
+    twin = [e for e in twin if not (drop_awake and _is_awake_series(e))]
+    if len(base) != len(twin):
+        return False
+    for b, t in zip(base, twin):
+        if b.get("series") != t.get("series"):
+            return False
+        if factor == 1:
+            if canon(b) != canon(t):
+                return False
+            continue
+        want, got = _samples(b.get("values", ""), factor), _samples(t.get("values", ""))
+        if want is None or got is None or len(want) != len(got) or not all(map(_sample_eq, want, got)):
+            return False
+    return True
+
+
+def bridge_ok(base_kff, native):
+    """A native keep_firing_for equal to the baseline's, or a persistent rule's bridge of 15m or more."""
+    if dur_eq(base_kff, native["keep_firing_for"]):
+        return True
+    got = parse_duration(native["keep_firing_for"]) or 0.0
+    return native["annotations"].get("sleep_class") == "persistent" and got >= BRIDGE_MIN_SECONDS and got > (parse_duration(base_kff) or 0.0)
+
+
 def check_c7(cfg, fl):
     if not cfg.baseline_dir:
         return
@@ -682,7 +780,7 @@ def diff_fields(uid, entry, native, fl):
         fl.add("C7-FIELD-DIFF", uid, f"title annotation: baseline {title!r}, native {native['annotations'].get('title')!r}")
     if not dur_eq(rule.get("for"), native["for"]):
         fl.add("C7-FIELD-DIFF", uid, f"for: baseline {rule.get('for')!r}, native {native['for']!r}")
-    if not dur_eq(rule.get("keepFiringFor"), native["keep_firing_for"]):
+    if not bridge_ok(rule.get("keepFiringFor"), native):
         fl.add("C7-FIELD-DIFF", uid, f"keep_firing_for: baseline {rule.get('keepFiringFor')!r}, native {native['keep_firing_for']!r}")
     for key, value in (rule.get("labels") or {}).items():
         if str(native["labels"].get(key)) != str(value):
@@ -704,8 +802,15 @@ def check_cases(cfg, uid, entry, native, base, fl):
     groups = native_tests(cfg, native)
     for fname, doc in base["tests"]:
         for case in doc.get("tests") or []:
-            series = canon(case.get("input_series") or [])
-            peers = [g for g in groups if canon(g.get("input_series") or []) == series]
+            base_series = case.get("input_series") or []
+            base_step = parse_duration(case.get("interval")) or parse_duration(doc.get("evaluation_interval")) or 60.0
+            base_has_awake = any(_is_awake_series(e) for e in base_series)
+            peers = []
+            for g in groups:
+                step = parse_duration(g.get("interval")) or 60.0
+                factor = int(base_step // step) if step <= base_step and base_step % step == 0 else 1
+                if series_match(base_series, g.get("input_series") or [], factor, drop_awake=not base_has_awake):
+                    peers.append(g)
             for art in case.get("alert_rule_test") or []:
                 if art.get("alertname") != uid:
                     continue
