@@ -17,6 +17,10 @@ in
       logSources.pg-go-mutate-tui = { };
       metricsTargets.pg-go-mutate-tui = {
         port = 9464;
+        # No launchd job serves this target: pg-go-mutate-tui is an interactive
+        # TUI that exposes /metrics only while it runs, so the Background-band
+        # check in support-apps skips it instead of requiring servedBy.
+        noLaunchdJobReason = "Phillip, 2026-12-07: \"3) a\"; the TUI serves /metrics only while it runs and has no launchd job";
       };
       alertRuleFiles = [ ../../../modules/pg-go-mutate/pg-go-mutate-tui/alerting.yaml ];
     };

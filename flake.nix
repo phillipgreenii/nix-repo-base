@@ -2956,6 +2956,10 @@
                           type = pkgs.lib.types.attrsOf (
                             pkgs.lib.types.submodule {
                               options.port = pkgs.lib.mkOption { type = pkgs.lib.types.port; };
+                              options.noLaunchdJobReason = pkgs.lib.mkOption {
+                                type = pkgs.lib.types.nullOr pkgs.lib.types.str;
+                                default = null;
+                              };
                             }
                           );
                           default = { };
@@ -2981,6 +2985,8 @@
                   throw "pg-go-mutate-tui darwin module did not register metricsTargets.pg-go-mutate-tui"
                 else if obs.metricsTargets.pg-go-mutate-tui.port != 9464 then
                   throw "pg-go-mutate-tui darwin module registered the wrong metrics port"
+                else if (obs.metricsTargets.pg-go-mutate-tui.noLaunchdJobReason or "") == "" then
+                  throw "pg-go-mutate-tui darwin module did not set metricsTargets.pg-go-mutate-tui.noLaunchdJobReason"
                 else if obs.alertRuleFiles == [ ] then
                   throw "pg-go-mutate-tui darwin module did not register an alertRuleFiles entry"
                 else
