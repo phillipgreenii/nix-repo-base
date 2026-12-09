@@ -1227,6 +1227,56 @@ MOCK
   [ "$status" -ne 0 ]
 }
 
+# --- cleanup: the layout `pn workspace update` produces ------------------------
+# One worktree per repo at <workforests>/.pn-update/<repo>-<stamp> on branch
+# pn-update/<stamp>; no set directory and no set lock file.
+
+_pn_update_init() {
+  PNU_STAMP="20261205-045422.459-19945"
+  PNU_BRANCH="pn-update/$PNU_STAMP"
+  PNU_WT="$CANONICAL_DIR/.workforests/.pn-update/repoA-$PNU_STAMP"
+  _init_member_repo "$CANONICAL_DIR/repoA"
+  mkdir -p "$CANONICAL_DIR/.workforests/.pn-update"
+  command git -C "$CANONICAL_DIR/repoA" worktree add -q "$PNU_WT" -b "$PNU_BRANCH"
+  echo two >"$PNU_WT/file.txt"
+  command git -C "$PNU_WT" commit -q -am "lock refresh"
+}
+
+@test "cleanup: a pn-update worktree that is not landed is kept, and removed with --force-unlanded-branch-removal" {
+  _pn_update_init
+  cd "$CANONICAL_DIR"
+  run "$SCRIPT_UNDER_TEST" cleanup "$PNU_BRANCH"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"repoA-$PNU_STAMP"$'\t'"kept"* ]]
+  [ -e "$PNU_WT" ]
+
+  run "$SCRIPT_UNDER_TEST" cleanup "$PNU_BRANCH" --force-unlanded-branch-removal
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"repoA-$PNU_STAMP"$'\t'"removed"* ]]
+  [ ! -e "$PNU_WT" ]
+  run bash -c "command git -C '$CANONICAL_DIR/repoA' rev-parse --verify --quiet refs/heads/$PNU_BRANCH"
+  [ "$status" -ne 0 ]
+}
+
+@test "cleanup: a landed pn-update worktree is removed with its branch" {
+  _pn_update_init
+  command git -C "$CANONICAL_DIR/repoA" merge -q "$PNU_BRANCH"
+  cd "$CANONICAL_DIR"
+  run "$SCRIPT_UNDER_TEST" cleanup "$PNU_BRANCH"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"repoA-$PNU_STAMP"$'\t'"removed"* ]]
+  [ ! -e "$PNU_WT" ]
+  run bash -c "command git -C '$CANONICAL_DIR/repoA' rev-parse --verify --quiet refs/heads/$PNU_BRANCH"
+  [ "$status" -ne 0 ]
+}
+
+@test "cleanup: a pn-update branch with no worktrees fails with a clear message" {
+  cd "$CANONICAL_DIR"
+  run "$SCRIPT_UNDER_TEST" cleanup "pn-update/none"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"no pn-update worktrees found"* ]]
+}
+
 # --- cleanup: patch-equivalent (rebased and landed) members -------------------
 
 # Commit one change on the member's set branch, then land the SAME patch on the

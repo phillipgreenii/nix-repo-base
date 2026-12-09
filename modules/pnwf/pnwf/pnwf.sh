@@ -42,8 +42,10 @@ Subcommands (read-only, implemented):
                      merge commit; the latter branch is deleted by
                      compare-and-swap on its tip), keeps (and reports) the
                      rest. Removes the set directory itself only when nothing
-                     was kept.
-  status <branch>    Print a per-repo table for <branch>'s set: member,
+                     was kept. A `pn-update/<stamp>` branch (no set dir or
+                     lock) instead tears down each worktree under
+                     <workforests_dir>/.pn-update/<repo>-<stamp>.
+  status <branch>   Print a per-repo table for <branch>'s set: member,
                      label (landed/landed-equivalent/not-started/blocked/
                      kept), reason.
   residue [--set]   Print JSON: an array of {repo, paths, mid_rebase} for
@@ -1058,6 +1060,66 @@ _pnwf_cleanup_remove_member() {
   fi
 }
 
+# Tears down the per-repo worktrees a `pn workspace update` run leaves under
+# <workforests_dir>/.pn-update/<repo>-<stamp> (branch pn-update/<stamp>).
+# There is no set dir or set lock: each worktree is handled on its own with
+# the same landed-state rules and removal helper as a set member.
+# Args: canonical_root workforests_abs branch force_dirty force_unlanded
+_pnwf_cleanup_pn_update() {
+  local canonical_root="$1" branch="$3" force_dirty="$4" force_unlanded="$5"
+  local stamp="${branch#pn-update/}" updir="$2/.pn-update"
+  local report_lines=() wt member repo canon primary status status_rc result removed reason tip
+  local found=0
+  for wt in "$updir"/*-"$stamp"; do
+    [[ -e $wt ]] || continue
+    found=1
+    member=$(basename "$wt")
+    repo="${member%-"$stamp"}"
+    canon="$canonical_root/$repo"
+    primary=$(pnwf_resolve_primary_branch "$canon") ||
+      die "could not resolve primary branch for '$repo'"
+    status_rc=0
+    status=$(pnwf_landed_state "$canon" "$branch" "$primary") || status_rc=$?
+    [[ $status_rc -eq 0 ]] || die "could not resolve landed status for '$repo' (rc=$status_rc)"
+    case "$status" in
+    absent)
+      git -C "$canon" worktree remove --force "$wt" >/dev/null 2>&1 || true
+      if [[ -e $wt ]]; then
+        report_lines+=("$member	kept	branch absent and the worktree could not be removed")
+      else
+        report_lines+=("$member	removed	branch absent; leftover worktree removed")
+      fi
+      continue
+      ;;
+    landed-equivalent)
+      tip=$(git -C "$canon" rev-parse --verify -q "refs/heads/$branch") ||
+        die "could not read the tip of '$branch' in $canon"
+      result=$(_pnwf_cleanup_remove_member "$updir" "$member" "$canon" "$branch" "$primary" "$force_dirty" "0" "$tip")
+      ;;
+    landed)
+      result=$(_pnwf_cleanup_remove_member "$updir" "$member" "$canon" "$branch" "$primary" "$force_dirty" "0")
+      ;;
+    *)
+      if [[ $force_unlanded -eq 1 ]]; then
+        result=$(_pnwf_cleanup_remove_member "$updir" "$member" "$canon" "$branch" "$primary" "$force_dirty" "1")
+      else
+        report_lines+=("$member	kept	not yet landed in $primary; rerun with --force-unlanded-branch-removal to remove anyway (add --force-dirty-worktree-removal too if its worktree is dirty)")
+        continue
+      fi
+      ;;
+    esac
+    removed="${result%%$'\t'*}"
+    reason="${result#*$'\t'}"
+    if [[ $removed -eq 1 ]]; then
+      report_lines+=("$member	removed	$reason")
+    else
+      report_lines+=("$member	kept	$reason")
+    fi
+  done
+  [[ $found -eq 1 ]] || die "no pn-update worktrees found for '$branch' under $updir"
+  printf '%s\n' "${report_lines[@]}"
+}
+
 cmd_cleanup() {
   local branch="" force_dirty=0 force_unlanded=0
   while [[ $# -gt 0 ]]; do
@@ -1135,6 +1197,13 @@ HELP
   canonical_root="${resolved%%$'\t'*}"
   setdir="${resolved#*$'\t'}"
   lock_file="$setdir/pn-workspace.lock.json"
+  # `pn workspace update` leaves per-repo worktrees at
+  # <workforests_dir>/.pn-update/<repo>-<stamp> on branch pn-update/<stamp>,
+  # with no set directory and no set lock file; tear those down per worktree.
+  if [[ ! -f $lock_file && $branch == pn-update/* ]]; then
+    _pnwf_cleanup_pn_update "$canonical_root" "${setdir%/"$branch"}" "$branch" "$force_dirty" "$force_unlanded"
+    return 0
+  fi
   [[ -f $lock_file ]] || die "lock file not found: $lock_file"
 
   local members=()
