@@ -679,12 +679,19 @@ def _sample_eq(x, y):
     return x == y
 
 
+def _all_ones(entry):
+    """True when an input series is 1 at every sample with no gap (no blank, no stale)."""
+    samples = _samples(entry.get("values", ""))
+    return bool(samples) and all(isinstance(x, float) and x == 1.0 for x in samples)
+
+
 def series_match(base, twin, factor=1, drop_awake=False):
     """True when a native case's `twin` input_series list equals the baseline's `base` list, ignoring the
-    awake `up{job="prometheus"}` series of the twin when `drop_awake`. At `factor` 1 the values strings are
+    awake `up{job="prometheus"}` series of the twin when `drop_awake` and it is 1 at every sample with
+    no gap (any other awake series is an extra series and fails the match). At `factor` 1 the values strings are
     compared as written; above 1 the twin runs at 1/factor of the baseline's step and the baseline is
     resampled to it (see `_samples`)."""
-    twin = [e for e in twin if not (drop_awake and _is_awake_series(e))]
+    twin = [e for e in twin if not (drop_awake and _is_awake_series(e) and _all_ones(e))]
     if len(base) != len(twin):
         return False
     for b, t in zip(base, twin):
