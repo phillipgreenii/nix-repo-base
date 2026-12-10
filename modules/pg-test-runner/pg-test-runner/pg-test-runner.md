@@ -183,7 +183,25 @@ matching key contributes) to non-empty glob patterns relative to the project roo
 }
 ```
 
-A malformed `projectExtraPaths` or `languages[].inputs` is exit `13`. The shipped default registry
+### Opting a project into an input allow-list (`projectInputs`)
+
+A language without `inputs` (shipped `bats`) runs a project on any changed file, so a repo whose
+project is one big bats suite at the repo root reruns the whole suite for a change to `flake.nix`.
+A repo opts a project in with `projectInputs`, a map with the same keys and glob rules as
+`projectExtraPaths`: a project a key matches runs in `--files` mode only when a changed file
+matches one of its globs (it replaces the language rules for that project; add the files the suite
+exercises to the list). A project no key matches, and path and `--all` modes, are unchanged. The
+shipped registry's `projectInputs` is empty.
+
+```json
+{
+  "projectInputs": {
+    "nix-agent-support": ["tests", "packages", "modules"]
+  }
+}
+```
+
+A malformed `projectInputs`, `projectExtraPaths` or `languages[].inputs` is exit `13`. The shipped default registry
 is `modules/pg-test-runner/config.nix` (its `projectExtraPaths` is empty; add entries there or in a
 machine-customised `phillipgreenii.pg-test-runner.config`).
 

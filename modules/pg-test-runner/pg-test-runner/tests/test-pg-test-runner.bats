@@ -1001,9 +1001,9 @@ _embed_source() {
   jq -e '.projectExtraPaths == {}' <<<"$json"
 }
 
-@test "the shipped projectTimeouts caps packages/pg-router-handlers at 900s and leaves other projects at the 300s default" {
-  # Pins bead pg2-l7he8o: resolves through the real ptr_timeout_for against the
-  # SHIPPED config.nix, so dropping the entry (or lowering it) fails here.
+@test "the shipped projectTimeouts map is empty, so every project gets the 300s default" {
+  # Resolves through the real ptr_timeout_for against the SHIPPED config.nix,
+  # so re-adding a cap without updating this pin fails here.
   local cfg="$BATS_TEST_DIRNAME/../../config.nix" json
   [ -f "$cfg" ] || skip "config.nix not beside the sources (nix sandbox layout)"
   command -v nix-instantiate >/dev/null 2>&1 || skip "nix-instantiate unavailable"
@@ -1018,8 +1018,8 @@ _embed_source() {
     ptr_timeout_for /r/packages/no-such-project
   ' _ "$SCRIPTS_DIR/pg-test-runner.bash" "$json"
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "900" ]
-  [ "${lines[1]}" = "900" ]
+  [ "${lines[0]}" = "300" ]
+  [ "${lines[1]}" = "300" ]
   [ "${lines[2]}" = "300" ]
 }
 
@@ -1253,4 +1253,43 @@ _scope_run() {
   _scope_run proj/b/b.go proj/go.mod
   [ "$status" -eq 0 ]
   [[ "$output" == *"example.com/scope/c"* ]]
+}
+
+@test "--files: projectInputs makes a language without inputs run only on matching files" {
+  _skip_config ""
+  mkdir -p "$TEST_DIR/srepo/.git" "$TEST_DIR/srepo/plain/tests" "$TEST_DIR/srepo/other"
+  : >"$TEST_DIR/srepo/plain/PLAIN.marker"
+  : >"$TEST_DIR/srepo/other/PLAIN.marker"
+  jq '.projectInputs = {"plain": ["tests", "lib/*.sh"]}' "$TEST_DIR/skip-config.json" >"$TEST_DIR/pi.json"
+  cd "$TEST_DIR/srepo" || return 1
+  # A config-only change selects nothing for the opted-in project ...
+  run "$SCRIPT" --config "$TEST_DIR/pi.json" --labels unit --files plain/flake.nix
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[SKIP] $TEST_DIR/srepo/plain (plainsuite)"* ]]
+  [ ! -e plain/ran.marker ]
+  # ... a file matching its inputs still runs it ...
+  run "$SCRIPT" --config "$TEST_DIR/pi.json" --labels unit --files plain/tests/a.bats
+  echo "$output"
+  [[ "$output" == *"[PASS] $TEST_DIR/srepo/plain (plainsuite)"* ]]
+  [ -e plain/ran.marker ]
+  rm -f plain/ran.marker
+  run "$SCRIPT" --config "$TEST_DIR/pi.json" --labels unit --files plain/lib/x.sh
+  [[ "$output" == *"[PASS] $TEST_DIR/srepo/plain (plainsuite)"* ]]
+  # ... and a project no key matches keeps running on any changed file.
+  run "$SCRIPT" --config "$TEST_DIR/pi.json" --labels unit --files other/flake.nix
+  echo "$output"
+  [[ "$output" == *"[PASS] $TEST_DIR/srepo/other (plainsuite)"* ]]
+  # Path mode never skips.
+  rm -f plain/ran.marker
+  run "$SCRIPT" --config "$TEST_DIR/pi.json" --labels unit plain
+  [[ "$output" == *"[PASS] $TEST_DIR/srepo/plain (plainsuite)"* ]]
+}
+
+@test "malformed projectInputs is exit 13" {
+  _skip_config ""
+  jq '.projectInputs = {"plain": "tests"}' "$TEST_DIR/skip-config.json" >"$TEST_DIR/bad.json"
+  run "$SCRIPT" --config "$TEST_DIR/bad.json" --labels unit --files x
+  [ "$status" -eq 13 ]
+  [[ "$output" == *"projectInputs"* ]]
 }

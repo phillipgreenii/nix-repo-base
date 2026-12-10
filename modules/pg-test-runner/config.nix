@@ -89,6 +89,11 @@
   # that no `go:embed` names (a fixture outside testdata/, a golden file read by
   # path). `*` crosses `/`; a pattern naming a directory covers everything below.
   projectExtraPaths = { };
+  # Per-project input allow-list (opt-in): project path suffix -> globs relative
+  # to the project root. A project a key matches runs in --files mode only when a
+  # changed file matches one of them (for a language without `inputs`, e.g. a
+  # bats suite rooted at the repo root, so flake.nix alone selects nothing).
+  projectInputs = { };
   ignore = [
     ".git/"
     ".worktrees/"

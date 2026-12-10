@@ -84,6 +84,18 @@ ptr_validate_config() {
     ' "$path" >/dev/null 2>&1 ||
     ptr_die 13 "config projectExtraPaths must map project path suffixes (no leading/trailing '/') to arrays of non-empty relative glob patterns: $path"
 
+  # projectInputs (optional): same shape as projectExtraPaths. A project a key
+  # matches runs in --files mode only when a changed file matches one of the
+  # globs, whatever its language (the opt-in for a language without `inputs`).
+  "$PTR_JQ" -e '
+      (.projectInputs // {}) as $o |
+      ($o | type) == "object" and
+      all($o | to_entries[]; (.key | test("^[^/].*[^/]$|^[^/]$")) and
+        (.value | type) == "array" and
+        all(.value[]; type == "string" and length > 0 and (startswith("/") | not)))
+    ' "$path" >/dev/null 2>&1 ||
+    ptr_die 13 "config projectInputs must map project path suffixes (no leading/trailing '/') to arrays of non-empty relative glob patterns: $path"
+
   # languages[].inputs (optional, bead pg2-41fzsf): which changed files make
   # --files mode run a project. names: basename globs; dirs: directory names
   # (single path components); goEmbed: also count files named by a //go:embed
@@ -414,7 +426,7 @@ ptr_resolve_files_mode() {
   fi
 
   # Caches shared with the ptr_* helpers below through dynamic scope.
-  local -A PTR_INPUTS_CACHE=() PTR_EXTRA_CACHE=() PTR_EMBED_CACHE=()
+  local -A PTR_INPUTS_CACHE=() PTR_EXTRA_CACHE=() PTR_PINPUT_CACHE=() PTR_EMBED_CACHE=()
   local f abs dir matches line mpath mlang flag scope
   for f in "$@"; do
     abs="$(ptr_abspath "$f")"
@@ -472,6 +484,19 @@ ptr_extra_paths_for() {
       | .value[]' "$PTR_CONFIG")"
   fi
   printf '%s' "${PTR_EXTRA_CACHE["$path"]}"
+}
+
+# Prints the config's projectInputs patterns that apply to project $1 (same key
+# matching as projectExtraPaths), one per line. Empty when no key matches.
+ptr_project_inputs_for() {
+  local path="$1"
+  if [[ -z ${PTR_PINPUT_CACHE["$path"]+x} ]]; then
+    PTR_PINPUT_CACHE["$path"]="$("$PTR_JQ" -r --arg p "$path" '
+      (.projectInputs // {}) | to_entries[]
+      | select(.key as $k | $p == $k or ($p | endswith("/" + $k)))
+      | .value[]' "$PTR_CONFIG")"
+  fi
+  printf '%s' "${PTR_PINPUT_CACHE["$path"]}"
 }
 
 # $1: a path relative to some directory, $2: a glob. Succeeds when the path, or
@@ -578,9 +603,23 @@ ptr_file_counts() {
   local file="$1" project="$2" lang="$3"
   local rules
   rules="$(ptr_inputs_rules "$lang")"
-  [[ -z $rules ]] && return 0
 
   local rel
+  # A project with projectInputs counts only the files those globs match.
+  local pinputs
+  pinputs="$(ptr_project_inputs_for "$project")"
+  if [[ -n $pinputs ]]; then
+    rel="$(ptr_relpath "$project" "$file")"
+    [[ $rel == "$file" ]] && return 0
+    local ppat
+    while IFS= read -r ppat; do
+      [[ -z $ppat ]] && continue
+      ptr_path_under_glob "$rel" "$ppat" && return 0
+    done <<<"$pinputs"
+    return 1
+  fi
+  [[ -z $rules ]] && return 0
+
   rel="$(ptr_relpath "$project" "$file")"
   [[ $rel == "$file" ]] && return 0
   local base="${rel##*/}" reldir="" rule kind val embed=0
