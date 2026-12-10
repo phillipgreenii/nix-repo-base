@@ -631,10 +631,10 @@ Alerting`).
     `c7-bridge-under-15m`, `c7-linear-resample-differs`; positive fixture
     `alert-contract-good-c7-sleep`.
 
-Pending the operator: the pilot closes only when the line
-`Operator confirmed: <date>, "<the operator's words>"` is added here after the operator writes the
-confirmation. A Phase 2 port MUST NOT start until that `Operator confirmed:` line is on the primary
-branch; the pilot ports build against this repo's working tree before it.
+Operator confirmed: 2026-12-10, "i approve"
+
+This line closes the pilot. A Phase 2 port MUST NOT start until it is on the primary branch; the
+pilot ports built against this repo's working tree before it.
 
 ## Spikes
 
