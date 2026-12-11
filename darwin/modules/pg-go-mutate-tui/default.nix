@@ -22,7 +22,11 @@ in
         # check in support-apps skips it instead of requiring servedBy.
         noLaunchdJobReason = "Phillip, 2026-12-07: \"3) a\"; the TUI serves /metrics only while it runs and has no launchd job";
       };
-      alertRuleFiles = [ ../../../modules/pg-go-mutate/pg-go-mutate-tui/alerting.yaml ];
+      # The rules are native Prometheus rules; Grafana keeps only the deleteRules file that removes the
+      # rules it provisioned before the port.
+      alertRuleFiles = [ ../../../modules/pg-go-mutate/pg-go-mutate-tui/alerting-delete.yaml ];
+      prometheusRuleFiles = [ ../../../modules/pg-go-mutate/pg-go-mutate-tui/alerting/rules.yaml ];
+      alertRunbookDirs.pg-go-mutate-tui = ../../../modules/pg-go-mutate/pg-go-mutate-tui/alerting/runbooks;
     };
   };
 }

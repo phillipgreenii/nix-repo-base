@@ -1,0 +1,12 @@
+{
+  "ported": [
+    "pg-go-mutate-tui-cmd-exec-errors",
+    "pg-go-mutate-tui-unhealthy-burst"
+  ],
+  "new-rules": [],
+  "retired": [],
+  "undocumented": {
+    "ceiling": 0,
+    "entries": []
+  }
+}

@@ -174,12 +174,17 @@ in
         sed 's/avg(node_load15) > 4/avg(node_load15) > 5/' ${./good/rules/prom/rules.yaml} > $out/rules.yaml
         cp -r ${./good/rules/prom/tests} $out/tests
       '';
+      # Only the fixture's baseline app, so the check sees the fixture alone.
+      baselineDir = pkgs.runCommand "alert-contract-neg-rendered-baseline" { } ''
+        mkdir -p $out
+        cp -r ${../../alerting/grafana-baseline/good} $out/good
+      '';
       config = pkgs.writeText "alert-contract-neg-rendered.json" (
         builtins.toJSON {
           prometheusRuleFiles = [ "${dir}/rules.yaml" ];
           runbookDirs.good = ./good/rules/prom/runbooks;
           portRecord = ./good/alerting/port-record.json;
-          baselineDir = ./good/alerting/grafana-baseline;
+          inherit baselineDir;
         }
       );
     in

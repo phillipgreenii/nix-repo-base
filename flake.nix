@@ -63,14 +63,13 @@
         ./flake-modules/alert-contract.nix
         ./tests/alert-contract/module.nix
         ./flake-modules/alert-host-sleep.nix
-        # Base's own alert rules under the host-sleep check: the pg-go-mutate-tui rules sit outside
-        # grafana/alerting, so they are named explicitly. After the port of that file to native
-        # Prometheus it moves to prometheusRuleFiles.
+        # Base's own alert rules under the host-sleep check: the native pg-go-mutate-tui rule file and
+        # its promtool cases (the contract checks over the same file are set in tests/alert-contract).
         {
           phillipgreenii.alertHostSleep = {
             repo = "nix-repo-base";
-            grafanaRuleFiles = [ ./modules/pg-go-mutate/pg-go-mutate-tui/alerting.yaml ];
-            testRoots = [ ./modules/pg-go-mutate/pg-go-mutate-tui/rule-tests ];
+            prometheusRuleFiles = [ ./modules/pg-go-mutate/pg-go-mutate-tui/alerting/rules.yaml ];
+            testRoots = [ ./modules/pg-go-mutate/pg-go-mutate-tui/alerting/tests ];
           };
         }
         (import ./flake-modules/overlays/gomod2nix.nix inputs)
@@ -2968,6 +2967,14 @@
                           type = pkgs.lib.types.listOf pkgs.lib.types.path;
                           default = [ ];
                         };
+                        prometheusRuleFiles = pkgs.lib.mkOption {
+                          type = pkgs.lib.types.listOf pkgs.lib.types.path;
+                          default = [ ];
+                        };
+                        alertRunbookDirs = pkgs.lib.mkOption {
+                          type = pkgs.lib.types.attrsOf pkgs.lib.types.path;
+                          default = { };
+                        };
                       };
                       config.phillipgreenii.observability.enable = true;
                     }
@@ -2987,22 +2994,31 @@
                   throw "pg-go-mutate-tui darwin module registered the wrong metrics port"
                 else if (obs.metricsTargets.pg-go-mutate-tui.noLaunchdJobReason or "") == "" then
                   throw "pg-go-mutate-tui darwin module did not set metricsTargets.pg-go-mutate-tui.noLaunchdJobReason"
-                else if obs.alertRuleFiles == [ ] then
-                  throw "pg-go-mutate-tui darwin module did not register an alertRuleFiles entry"
+                else if obs.alertRuleFiles != [ ./modules/pg-go-mutate/pg-go-mutate-tui/alerting-delete.yaml ] then
+                  throw "pg-go-mutate-tui darwin module did not register its Grafana delete file in alertRuleFiles"
+                else if
+                  obs.prometheusRuleFiles != [ ./modules/pg-go-mutate/pg-go-mutate-tui/alerting/rules.yaml ]
+                then
+                  throw "pg-go-mutate-tui darwin module did not register its native rule file in prometheusRuleFiles"
+                else if
+                  obs.alertRunbookDirs != {
+                    pg-go-mutate-tui = ./modules/pg-go-mutate/pg-go-mutate-tui/alerting/runbooks;
+                  }
+                then
+                  throw "pg-go-mutate-tui darwin module did not register its runbook directory"
                 else
                   "touch $out"
               );
 
-            # Regression guard: alerting.yaml's rules MUST set noDataState: OK
-            # explicitly (an idle period between TUI sessions is normal, not a
-            # paging condition).
+            # Regression guard: the native rules MUST keep the plain expression of a noDataState: OK
+            # rule, with no absence form (an idle period between TUI sessions is normal, not a paging
+            # condition: the exporter is not running, so no samples exist, and that must never alert).
             pg-go-mutate-tui-alerting-nodata = pkgs.runCommand "pg-go-mutate-tui-alerting-nodata" { } ''
-              if grep -q 'noDataState: OK' ${./modules/pg-go-mutate/pg-go-mutate-tui/alerting.yaml}; then
-                touch $out
-              else
-                echo "modules/pg-go-mutate/pg-go-mutate-tui/alerting.yaml is missing 'noDataState: OK'" >&2
+              if grep -q 'absent' ${./modules/pg-go-mutate/pg-go-mutate-tui/alerting/rules.yaml}; then
+                echo "modules/pg-go-mutate/pg-go-mutate-tui/alerting/rules.yaml uses an absence form; an idle TUI must stay quiet" >&2
                 exit 1
               fi
+              touch $out
             '';
 
             # Hermetically verify home/pg-go-mutate-tui/default.nix actually

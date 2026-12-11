@@ -1,0 +1,43 @@
+# pg-go-mutate-tui alert rules (Prometheus rule file) over the series the TUI serves on its /metrics
+# endpoint (port 9464, only while the TUI runs).
+#
+# Ported from the Grafana rules kept verbatim in ../../../../alerting/grafana-baseline/pg-go-mutate-tui/,
+# with the same rule_uid, severity, `for` and one-minute group interval (the contract checks C2 and C7
+# compare them). Each expr is the Grafana query wrapped with its threshold: `(<query>) <op> <threshold>`.
+#
+# Both rules had noDataState OK, so an empty result stays quiet and no absence form is added: an idle
+# period between TUI sessions is normal, not a paging condition. The exporter simply is not running, which
+# produces no samples at all, and that must never alert.
+#
+# Each query is a counter window (15m) joined with the awake gate (`min_over_time` of the Prometheus
+# self-scrape count over the same window), so a host sleep cannot fire either rule.
+#
+# Registered by darwin/modules/pg-go-mutate-tui. Runbooks: runbooks/.
+groups:
+  - name: pg-go-mutate-tui
+    interval: 1m
+    rules:
+      - alert: pg-go-mutate-tui-cmd-exec-errors
+        expr: (increase(pg_go_mutate_tui_command_execution_total{outcome="error"}[15m]) and on() (min_over_time((sum(sum_over_time(up{job="prometheus"}[5m])) or vector(0))[15m:1m]) >= 8)) > 0
+        for: 5m
+        labels:
+          rule_uid: pg-go-mutate-tui-cmd-exec-errors
+          severity: warning
+        annotations:
+          title: pg-go-mutate-tui command execution errors
+          summary: pg-go-mutate-tui failed to execute pg-go-mutate
+          description: pg-go-mutate-tui recorded a command-execution error (the pg-go-mutate binary could not be started, or exited abnormally) in the last 15 minutes.
+          runbook_id: pg-go-mutate-tui/cmd-exec-errors
+          sleep_class: rate
+      - alert: pg-go-mutate-tui-unhealthy-burst
+        expr: (increase(pg_go_mutate_tui_run_result_total{status="unhealthy"}[15m]) and on() (min_over_time((sum(sum_over_time(up{job="prometheus"}[5m])) or vector(0))[15m:1m]) >= 8)) > 5
+        for: 5m
+        labels:
+          rule_uid: pg-go-mutate-tui-unhealthy-burst
+          severity: warning
+        annotations:
+          title: pg-go-mutate-tui burst of unhealthy packages
+          summary: pg-go-mutate-tui is seeing a burst of unhealthy packages
+          description: More than 5 files were reported unhealthy (failing tests or vet before mutation) in the last 15 minutes -- likely an environment problem (go/gomu) rather than isolated per-package gaps.
+          runbook_id: pg-go-mutate-tui/unhealthy-burst
+          sleep_class: rate
