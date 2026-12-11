@@ -127,7 +127,10 @@ groups:
     the harness result (firing or not) per fixture MUST equal the baseline's expectation;
     `promql_expr_test` cases on a `wrapped:<uid>` recording rule are rewritten mechanically onto
     that rule's `expr`, and the metric name `wrapped:<uid>` is removed from the labels of each
-    baseline `exp_samples` entry before comparing (`wrapped:<uid>{a="b"}` compares as `{a="b"}`);
+    baseline `exp_samples` entry before comparing (`wrapped:<uid>{a="b"}` compares as `{a="b"}`); a
+    `wrapped:<uid>{matchers}` use in a `promql_expr_test` `expr` (a matcher cannot follow an
+    expression) is rewritten to `((<expr>) and on(<labels>) group by (<labels>) ({matchers}))`, with
+    `<labels>` the label names the matchers name;
     a baseline `alert_rule_test` entry at `eval_time` t with an empty `exp_alerts` is matched by a
     native entry with the same `alertname`, identical `input_series` and an empty `exp_alerts` at an
     `eval_time` t' with t <= t' <= t + the native rule's `keep_firing_for` (an absent

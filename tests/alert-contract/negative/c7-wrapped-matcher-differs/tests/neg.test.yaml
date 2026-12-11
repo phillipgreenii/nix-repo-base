@@ -1,0 +1,13 @@
+rule_files:
+  - ../rules.yaml
+tests:
+  - name: down fires
+    interval: 1m
+    input_series:
+      - series: up{a="b"}
+        values: "0x20"
+    promql_expr_test:
+      # The matcher is {a="c"}, not the baseline's {a="b"}, so the case is not covered.
+      - expr: count((up == 0) and on(a) group by (a) ({a="c"}))
+        eval_time: 10m
+        exp_samples: []

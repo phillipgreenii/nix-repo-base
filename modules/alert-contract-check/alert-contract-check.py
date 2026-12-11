@@ -606,6 +606,29 @@ def strip_wrapped_name(samples, token):
     return out
 
 
+def matcher_form(text, token, expr):
+    """`text` with each `<token>{matchers}` use rewritten onto the native `expr`, or None when it has none.
+
+    A matcher cannot follow an expression, so `<token>{a="b"}` becomes
+    `((expr) and on(a) group by (a) ({a="b"}))`: the native rows whose labels satisfy the matchers, on
+    the label names the matchers name (a row without such a label does not match, as a selector would
+    not select it).
+    """
+    pattern = re.compile(re.escape(token) + r"\{([^{}]*)\}")
+    if not pattern.search(text):
+        return None
+
+    def rewrite(match):
+        body = match.group(1)
+        names = list(dict.fromkeys(re.findall(r"([A-Za-z_][A-Za-z0-9_]*)\s*(?:=~|!~|!=|=)", re.sub(r'"(?:[^"\\]|\\.)*"', '""', body))))
+        if not names:
+            return "(" + expr + ")"
+        labels = ", ".join(names)
+        return "((" + expr + ") and on(" + labels + ") group by (" + labels + ") ({" + body + "}))"
+
+    return pattern.sub(rewrite, text)
+
+
 def native_tests(cfg, rule):
     """Test groups visible to a native rule: the tests next to its file."""
     return [group for _, doc in promtool_tests(rule["file"]) for group in doc.get("tests") or []]
@@ -842,6 +865,9 @@ def check_cases(cfg, uid, entry, native, base, fl):
                     squash(str(pet["expr"]).replace(token, native["expr"])),
                     squash(str(pet["expr"]).replace(token, "(" + native["expr"] + ")")),
                 }
+                with_matchers = matcher_form(str(pet["expr"]), token, native["expr"])
+                if with_matchers is not None:
+                    wanted.add(squash(with_matchers))
                 found = any(
                     squash(npet.get("expr", "")) in wanted
                     and dur_eq(npet.get("eval_time"), pet.get("eval_time"))

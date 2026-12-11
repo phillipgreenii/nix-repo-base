@@ -18,6 +18,9 @@ tests:
         exp_samples:
           - labels: "wrapped:good_cpu_high{}"
             value: 5
+      - expr: count(wrapped:good_cpu_high{instance="a"})
+        eval_time: 15m
+        exp_samples: []
     alert_rule_test:
       - eval_time: 5m
         alertname: good-cpu-high

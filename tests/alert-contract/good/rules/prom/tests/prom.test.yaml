@@ -19,6 +19,9 @@ tests:
         exp_samples:
           - labels: "{}"
             value: 5
+      - expr: count(((avg(node_load15) > 4) and on(instance) group by (instance) ({instance="a"})))
+        eval_time: 15m
+        exp_samples: []
     alert_rule_test:
       - eval_time: 5m
         alertname: good-cpu-high
