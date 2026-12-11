@@ -1,0 +1,20 @@
+rule_files:
+  - ../rules.yaml
+tests:
+  - name: down fires
+    interval: 1m
+    input_series:
+      - series: up
+        values: "0x20"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: neg-a
+        exp_alerts:
+          - exp_labels:
+              rule_uid: neg-a
+              severity: warning
+            exp_annotations:
+              title: T
+              summary: S
+              description: D
+              runbook_id: neg/rb

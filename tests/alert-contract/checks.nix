@@ -268,6 +268,15 @@ in
         done
         touch $out
       '';
+  # A port record that lists only a template entry covers every baseline uid the template's fixture
+  # rule files produce: C7 passes with no string entries.
+  alert-contract-good-c7-template =
+    pkgs.runCommand "alert-contract-good-c7-template" { nativeBuildInputs = [ tool ]; }
+      ''
+        cd ${./good-c7-template}
+        alert-contract-check c7 --config config.json --root .
+        touch $out
+      '';
   # The module hands a consumer the check attribute, and the check builds over the good fixture.
   alert-host-sleep-module =
     assert hostSleepConsumer.checks.${system} ? alert-host-sleep;

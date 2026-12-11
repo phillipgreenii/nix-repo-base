@@ -1,0 +1,13 @@
+{
+  "templates": {
+    "t": {
+      "ruleFiles": ["rules.yaml"]
+    }
+  },
+  "testRoots": ["tests"],
+  "runbookDirs": {
+    "neg": "rb"
+  },
+  "portRecord": "port-record.json",
+  "baselineDir": "b"
+}

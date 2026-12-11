@@ -743,8 +743,11 @@ def check_c7(cfg, fl):
         return
     base = cfg.baseline()
     by_uid = {r["uid"]: r for r in cfg.all_rules()}
-    ported_u, _ = cfg.entries("ported")
-    retired_u, _ = cfg.entries("retired")
+    ported_u, ported_t = cfg.entries("ported")
+    retired_u, retired_t = cfg.entries("retired")
+    # A listed template entry stands for every uid its rendered fixture rule files produce.
+    ported_u |= {r["uid"] for r in cfg.all_rules() if r["template"] in ported_t}
+    retired_u |= {r["uid"] for r in cfg.all_rules() if r["template"] in retired_t}
     for uid, entry in base["rules"].items():
         if uid not in ported_u and uid not in retired_u:
             fl.add("C7-BASELINE-UID", uid, "baseline uid is on neither the ported nor the retired list")
