@@ -568,6 +568,13 @@ overrides, and the installer only roots it. It never calls `nix build`, never wr
 - The `reinstall` line is `(cd <canonical> && nix run .#install-pre-commit-hooks)` for the canonical
   clone, and `(cd <worktree> && nix run <pins> .#install-pre-commit-hooks -- --private <overrides>)`
   for a private bundle.
+- In a pg-gwm pool worktree, pg-gwm removes the private bundle (`<worktree git-dir>/pg-hooks`), since
+  the git directory outlives each lease and a leftover bundle would freeze the hook set of every
+  later lease. It removes it at three moments: on `release`, on a reclaim that keeps the worktree for
+  reuse, and before a reuse switch hands the worktree to the next lease. A reclaim that removes the
+  worktree deletes the bundle with the git directory. The next lease then runs the shared bundle. A
+  requester MUST NOT need to remove a private bundle itself; one it needs after a release it rebuilds
+  in its next lease with `--private`.
 
 ## Staleness
 
