@@ -86,25 +86,20 @@ let
     };
   };
 
-  # Activation check for a missing pn-workspace.toml (bead tc-w1iu3). pn REWRITES
-  # that file (`pn workspace init` / `doctor --fix`), so Nix MUST NOT own it
-  # (a home.file symlink would be read-only): this only WARNS, never fails and
-  # never writes. Root resolution mirrors pn's own (internal/cli/workspace.go):
-  # PN_WORKSPACE_ROOT first, else the nearest ancestor of the CWD holding
-  # pn-workspace.toml. The script is exposed as
+  # Activation check for a missing pn-workspace.toml. pn REWRITES that file
+  # (`pn workspace init` / `doctor --fix`), so Nix MUST NOT own it (a home.file
+  # symlink would be read-only): this only WARNS, never fails and never writes.
+  # It warns ONLY when PN_WORKSPACE_ROOT names a root that lacks the file. With
+  # the variable unset or empty it stays quiet, because it cannot tell where the
+  # workspace is: activation (e.g. the systemd home-manager-<user> unit) runs
+  # from the home directory, so searching up from the CWD, as pn itself does,
+  # misses a workspace in a subdirectory and reports an existing file as
+  # missing. The script is exposed as
   # `config.home.activation.pnWorkspaceTomlWarn.data` so
   # tests/pn-workspace-toml-warning.nix can run the real script.
   workspaceTomlWarnScript = ''
-    pn_root="''${PN_WORKSPACE_ROOT:-}"
-    if [ -z "$pn_root" ]; then
-      pn_dir="$PWD"
-      while [ "$pn_dir" != "/" ] && [ ! -f "$pn_dir/pn-workspace.toml" ]; do
-        pn_dir="$(dirname "$pn_dir")"
-      done
-      pn_root="$pn_dir"
-    fi
-    if [ ! -f "$pn_root/pn-workspace.toml" ]; then
-      echo "warning: phillipgreenii.pn.enable is set but pn-workspace.toml was not found (PN_WORKSPACE_ROOT=\"''${PN_WORKSPACE_ROOT:-}\", searched up from $PWD); run 'pn workspace init' to create it" >&2
+    if [ -n "''${PN_WORKSPACE_ROOT:-}" ] && [ ! -f "$PN_WORKSPACE_ROOT/pn-workspace.toml" ]; then
+      echo "warning: phillipgreenii.pn.enable is set but pn-workspace.toml was not found (PN_WORKSPACE_ROOT=\"$PN_WORKSPACE_ROOT\"); run 'pn workspace init' to create it" >&2
     fi
   '';
 
@@ -292,7 +287,7 @@ in
         pkgs.pg-reconcile-repo
       ];
 
-      # Warn (never fail, never write) when pn-workspace.toml is absent.
+      # Warn (never fail, never write) when PN_WORKSPACE_ROOT lacks pn-workspace.toml.
       activation.pnWorkspaceTomlWarn = {
         after = [ "writeBoundary" ];
         before = [ ];
