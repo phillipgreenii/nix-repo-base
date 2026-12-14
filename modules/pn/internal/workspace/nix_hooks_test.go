@@ -127,6 +127,50 @@ func TestRunEventHooks_RepoScopedFiresForProcessedRepoOnly(t *testing.T) {
 	}
 }
 
+// TestRunEventHooks_InstallRunsInFlakeSubdirectory verifies the installer hook
+// runs with its working directory in the repo's flake directory (a repo whose
+// flake is <repo>/nix/flake.nix), because the installer records the reinstall
+// command's directory from its cwd; any other {nix_run} hook keeps the repo root.
+func TestRunEventHooks_InstallRunsInFlakeSubdirectory(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "pn-workspace.toml"), "[repos.a]\nurl=\"github:o/a\"\n[[repos.a.hooks]]\nwhen=[\"post-rebase\"]\nrun=[\"{nix_run install-pre-commit-hooks}\", \"{nix_run other-attr}\"]\n")
+	mustMkdir(t, filepath.Join(root, "a", "nix"))
+	writeFile(t, filepath.Join(root, "a", "nix", "flake.nix"), "{}")
+	lk := &Lock{Repos: map[string]LockRepoEntry{
+		"a": {FlakePath: "nix/flake.nix", RemoteURL: "github:o/a"},
+	}}
+	if err := WriteLock(filepath.Join(root, LockFileName), lk); err != nil {
+		t.Fatal(err)
+	}
+	f := exec.NewFakeRunner()
+	f.AddResponse("sh", []string{"-c", "nix run '" + filepath.Join(root, "a", "nix") + "#install-pre-commit-hooks'"}, exec.Result{}, nil)
+	f.AddResponse("sh", []string{"-c", "nix run '" + filepath.Join(root, "a", "nix") + "#other-attr'"}, exec.Result{}, nil)
+
+	w, err := Open(root, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	trustWS(t, root)
+	if err := w.RunEventHooks(context.Background(), HookPhasePost, "rebase", []string{"a"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	var sh []exec.Call
+	for _, c := range f.Calls() {
+		if c.Name == "sh" {
+			sh = append(sh, c)
+		}
+	}
+	if len(sh) != 2 {
+		t.Fatalf("want 2 sh calls, got %d", len(sh))
+	}
+	if want := filepath.Join(root, "a", "nix"); sh[0].Opts.Dir != want {
+		t.Errorf("installer cwd = %q, want flake dir %q", sh[0].Opts.Dir, want)
+	}
+	if want := filepath.Join(root, "a"); sh[1].Opts.Dir != want {
+		t.Errorf("other hook cwd = %q, want repo root %q", sh[1].Opts.Dir, want)
+	}
+}
+
 // openHookWS writes a minimal workspace with the given toml body + a flake.nix in
 // each named repo, optionally writes a matching lock, and opens it on runner f.
 func openHookWS(t *testing.T, tomlBody string, repos []string, lk *Lock) *Workspace {

@@ -345,8 +345,15 @@ func (ws *Workspace) RunEventHooks(ctx context.Context, phase HookPhase, cmd str
 					if resolved, err = rewriteFirstToken(cmdStr, dir); err == nil {
 						// Subprocess stdout→out, stderr→errOut (separate writers);
 						// no manual res.Stderr re-print (that double-printed).
+						// The installer derives the flake subdirectory it records in the
+						// `reinstall` file from its own working directory, so it MUST run
+						// in the flake directory (homelab: <repo>/nix), not the repo root.
+						runDir := dir
+						if isInstall && vars.FlakeDir != "" {
+							runDir = vars.FlakeDir
+						}
 						var res exec.Result
-						res, err = ws.runner.Run(ctx, "sh", []string{"-c", resolved}, exec.RunOptions{Dir: dir, Stdout: out, Stderr: errOut, PropagateTrace: true})
+						res, err = ws.runner.Run(ctx, "sh", []string{"-c", resolved}, exec.RunOptions{Dir: runDir, Stdout: out, Stderr: errOut, PropagateTrace: true})
 						if phase == HookPhasePost {
 							recordPostHook("repo:"+key, raw, dir, res, err)
 						}
