@@ -200,6 +200,33 @@ in
       }
       touch $out
     '';
+  # C8 runs its promtool test files on a bounded pool: every test file of the rule file is still run
+  # (one failure line per failing file, none lost) and a progress line is printed per finished file.
+  alert-contract-c8-promtool-parallel =
+    pkgs.runCommand "alert-contract-c8-promtool-parallel"
+      {
+        nativeBuildInputs = [
+          tool
+          pkgs.prometheus.cli
+        ];
+      }
+      ''
+        d=${negDir}/c8-promtool-many
+        set +e
+        stdout=$(alert-contract-check c8 --config "$d/config.json" --root "$d" 2>"$TMPDIR/err")
+        rc=$?
+        set -e
+        [ "$rc" -eq 1 ] || { echo "want exit 1, got $rc" >&2; exit 1; }
+        [ "$(grep -c '^C8-PROMTOOL ' "$TMPDIR/err")" -eq 3 ] || {
+          echo "want one C8-PROMTOOL line per test file (3):" >&2
+          cat "$TMPDIR/err" >&2
+          exit 1
+        }
+        for n in 1 2 3; do
+          printf '%s\n' "$stdout" | grep -q "promtool .* $n/3 done" || { echo "no progress line $n/3:" >&2; printf '%s\n' "$stdout" >&2; exit 1; }
+        done
+        touch $out
+      '';
   alert-contract-negative-h3-ungated =
     pkgs.runCommand "alert-contract-negative-h3-ungated" { nativeBuildInputs = [ tool ]; }
       ''

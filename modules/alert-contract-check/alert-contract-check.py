@@ -22,6 +22,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 try:
     import yaml
@@ -82,6 +83,36 @@ def run_tool(argv, cwd=None):
     proc = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True, check=False)
     text = (proc.stderr + proc.stdout).strip().splitlines()
     return proc.returncode, (text[0] if text else "no output")
+
+
+def worker_count():
+    """Parallel subprocess slots: the build's core count (NIX_BUILD_CORES, 0 meaning all), 2 to 8."""
+    try:
+        cores = int(os.environ.get("NIX_BUILD_CORES") or 0)
+    except ValueError:
+        cores = 0
+    return max(2, min(8, cores or os.cpu_count() or 2))
+
+
+def pmap(label, fn, items):
+    """[fn(item)] in item order, run on a bounded thread pool (the work is subprocess-bound).
+
+    Prints one progress line per finished item on stdout, so a long check under host load keeps
+    producing output; an exception from fn is raised when its result is collected."""
+    items = list(items)
+    if not items:
+        return []
+    done = [0]
+
+    def run(item):
+        result = fn(item)
+        done[0] += 1
+        print(f"alert-contract-check: {label} {done[0]}/{len(items)} done", flush=True)
+        return result
+
+    with ThreadPoolExecutor(max_workers=worker_count()) as pool:
+        futures = [pool.submit(run, item) for item in items]
+        return [f.result() for f in futures]
 
 
 def read_text(path):
@@ -883,6 +914,7 @@ def check_cases(cfg, uid, entry, native, base, fl):
 
 
 def check_fixtures(cfg, base, by_uid, ported_u, fl):
+    jobs = []
     for name, path in sorted(base["fixtures"].items()):
         uid = name.split(".")[0]
         if uid not in ported_u or uid not in by_uid:
@@ -893,9 +925,11 @@ def check_fixtures(cfg, base, by_uid, ported_u, fl):
             fl.add("C7-FIXTURE-MISSING", uid, f"baseline fixture {name} is not carried over byte-identical to {mine}")
             continue
         if native["engine"] == "loki":
-            result = harness_expectation(native, name, os.path.dirname(mine))
-            if result is not None:
-                fl.add("C7-FIXTURE-MISSING", uid, f"fixture {name}: {result}")
+            jobs.append((uid, name, native, os.path.dirname(mine)))
+    results = pmap("loki fixture", lambda j: harness_expectation(j[2], j[1], j[3]), jobs)
+    for (uid, name, _, _), result in zip(jobs, results):
+        if result is not None:
+            fl.add("C7-FIXTURE-MISSING", uid, f"fixture {name}: {result}")
 
 
 def harness_expectation(rule, fixture_name, fixdir):
@@ -1211,8 +1245,13 @@ def c8_prometheus(cfg, path, tdir, rules, fl):
     if not tests:
         fl.add("C8-NOT-RUN", path, "the registered rule file has no tests/*.test.yaml")
         return
-    for tpath, _ in tests:
-        rc, msg = run_tool(["promtool", "test", "rules", os.path.basename(tpath)], cwd=os.path.dirname(tpath))
+    need_tool("promtool")
+    outcomes = pmap(
+        f"promtool {os.path.basename(os.path.dirname(path))}",
+        lambda t: run_tool(["promtool", "test", "rules", os.path.basename(t[0])], cwd=os.path.dirname(t[0])),
+        tests,
+    )
+    for (tpath, _), (rc, msg) in zip(tests, outcomes):
         if rc != 0:
             fl.add("C8-PROMTOOL", tpath, msg)
     cases = {}
@@ -1242,11 +1281,13 @@ def c8_loki(cfg, path, tdir, rules, fl):
     if not os.path.isdir(fixdir) or not any(f.endswith(".jsonl") for f in os.listdir(fixdir)):
         fl.add("C8-NOT-RUN", path, "the registered Loki rule file has no tests/loki fixtures")
         return
-    for rule in rules:
+    def harness(rule):
         try:
-            problems = run_harness(rule["uid"], rule["expr"], fixdir)
+            return run_harness(rule["uid"], rule["expr"], fixdir)
         except HarnessError as err:
-            problems = [("log", str(err))]
+            return [("log", str(err))]
+
+    for rule, problems in zip(rules, pmap("loki harness", harness, rules)):
         for kind, detail in problems:
             code = {"nopos": "C8-NO-FIRING", "noneg": "C8-NO-QUIET"}.get(kind, "C8-LOG")
             fl.add(code, rule["uid"], detail)
