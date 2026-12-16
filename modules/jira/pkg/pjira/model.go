@@ -67,6 +67,61 @@ type Issue struct {
 	Assignee  *User            `json:"assignee,omitempty"`
 	Changelog []ChangelogEntry `json:"changelog,omitempty"`
 	Comments  []Comment        `json:"comments,omitempty"`
+	// Links are the issue's links to other issues, one typed edge each, with
+	// Jira's own link type names (no mapping). Omitted when there are none.
+	Links []IssueLink `json:"links,omitempty"`
+}
+
+// Link directions. They name which side of the link the OTHER issue (IssueLink.Key)
+// is on: DirectionOutward means the other issue is the link's outward issue (this
+// issue reads "<Outward wording> <Key>", e.g. "blocks ENG-2"); DirectionInward
+// means it is the inward issue (this issue reads "<Inward wording> <Key>", e.g.
+// "is blocked by ENG-1").
+const (
+	DirectionInward  = "inward"
+	DirectionOutward = "outward"
+)
+
+// IssueLink is one typed edge from an issue to another, read from Jira's
+// issuelinks field. Type is the raw Jira link type name (for example "Blocks"
+// or "Relates"); pjira never maps it onto any other vocabulary.
+type IssueLink struct {
+	// ID is the Jira link id; DeleteLink takes it.
+	ID string `json:"id"`
+	// Type is the raw Jira link type name.
+	Type string `json:"type"`
+	// Direction is DirectionInward or DirectionOutward (see the constants).
+	Direction string `json:"direction"`
+	// Key is the other issue's key.
+	Key string `json:"key"`
+	// Inward and Outward are the link type's own wording for each side.
+	Inward  string `json:"inward"`
+	Outward string `json:"outward"`
+}
+
+// CreateLinkRequest is the input to Client.CreateLink: the link type name, the
+// direction of Other relative to Key (see DirectionOutward), and both issue keys.
+type CreateLinkRequest struct {
+	Key       string
+	Type      string
+	Direction string
+	Other     string
+}
+
+// LinkResult is the result of Client.CreateLink: the edge that was requested.
+// Jira's POST /issueLink answers 201 with no body, so there is no link id; read
+// the issue to get one.
+type LinkResult struct {
+	Key       string `json:"key"`
+	Type      string `json:"type"`
+	Direction string `json:"direction"`
+	Other     string `json:"other"`
+}
+
+// DeleteLinkResult is the result of Client.DeleteLink.
+type DeleteLinkResult struct {
+	ID      string `json:"id"`
+	Deleted bool   `json:"deleted"`
 }
 
 // SearchResult is the search envelope: mapped items, an authoritative truncation
@@ -85,6 +140,17 @@ type CreateIssueRequest struct {
 	IssueType   string
 	Summary     string
 	Description string
+	// Links are created after the issue exists, one POST /issueLink each, with
+	// the new issue as Key. A failure stops at that link and is reported with the
+	// new issue's key (the issue itself is already created and is not rolled back).
+	Links []LinkSpec
+}
+
+// LinkSpec is one create-time link: Type, and the Other issue on Direction's side.
+type LinkSpec struct {
+	Type      string
+	Direction string
+	Other     string
 }
 
 // CreateIssueResult is the result of Client.CreateIssue: the new issue's key
@@ -92,6 +158,8 @@ type CreateIssueRequest struct {
 type CreateIssueResult struct {
 	Key string `json:"key"`
 	URL string `json:"url"`
+	// Links are the create-time links that were created, in request order.
+	Links []LinkResult `json:"links,omitempty"`
 }
 
 // TransitionResult is the result of Client.Transition: the issue key and the

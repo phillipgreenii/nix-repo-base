@@ -40,3 +40,16 @@ func TestIssue_JSONIncludesStatusCategoryAndParent(t *testing.T) {
 		}
 	}
 }
+
+func TestIssue_JSONOmitsEmptyLinksAndNamesLinkFields(t *testing.T) {
+	b, _ := json.Marshal(Issue{Key: "ENG-1", Labels: []string{}})
+	if strings.Contains(string(b), `"links"`) {
+		t.Errorf("links must be omitted when empty: %s", b)
+	}
+	b, _ = json.Marshal(Issue{Key: "ENG-1", Labels: []string{}, Links: []IssueLink{{ID: "1", Type: "Blocks", Direction: "outward", Key: "ENG-2", Inward: "i", Outward: "o"}}})
+	for _, w := range []string{`"id":"1"`, `"type":"Blocks"`, `"direction":"outward"`, `"key":"ENG-2"`, `"inward":"i"`, `"outward":"o"`} {
+		if !strings.Contains(string(b), w) {
+			t.Errorf("missing %s in %s", w, b)
+		}
+	}
+}

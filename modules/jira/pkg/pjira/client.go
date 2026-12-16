@@ -62,18 +62,51 @@ func (u *rawUser) toUser() *User {
 
 // rawFields is the subset of Atlassian issue fields we map.
 type rawFields struct {
-	Summary   string                `json:"summary"`
-	Labels    []string              `json:"labels"`
-	Created   string                `json:"created"`
-	Updated   string                `json:"updated"`
-	Duedate   *string               `json:"duedate"`
-	Status    rawStatus             `json:"status"`
-	IssueType struct{ Name string } `json:"issuetype"`
-	Priority  struct{ Name string } `json:"priority"`
-	Project   struct{ Key string }  `json:"project"`
-	Reporter  *rawUser              `json:"reporter"`
-	Assignee  *rawUser              `json:"assignee"`
-	Parent    *struct{ Key string } `json:"parent"`
+	Summary    string                `json:"summary"`
+	Labels     []string              `json:"labels"`
+	Created    string                `json:"created"`
+	Updated    string                `json:"updated"`
+	Duedate    *string               `json:"duedate"`
+	Status     rawStatus             `json:"status"`
+	IssueType  struct{ Name string } `json:"issuetype"`
+	Priority   struct{ Name string } `json:"priority"`
+	Project    struct{ Key string }  `json:"project"`
+	Reporter   *rawUser              `json:"reporter"`
+	Assignee   *rawUser              `json:"assignee"`
+	Parent     *struct{ Key string } `json:"parent"`
+	IssueLinks []rawIssueLink        `json:"issuelinks"`
+}
+
+// rawIssueLink is one entry of Jira's issuelinks field: exactly one of
+// inwardIssue / outwardIssue is present, naming the OTHER issue.
+type rawIssueLink struct {
+	ID   string `json:"id"`
+	Type struct {
+		Name    string `json:"name"`
+		Inward  string `json:"inward"`
+		Outward string `json:"outward"`
+	} `json:"type"`
+	InwardIssue  *struct{ Key string } `json:"inwardIssue"`
+	OutwardIssue *struct{ Key string } `json:"outwardIssue"`
+}
+
+// mapLinks maps issuelinks to typed edges, passing the raw type name through.
+// An entry naming no other issue is dropped.
+func mapLinks(raw []rawIssueLink) []IssueLink {
+	var out []IssueLink
+	for _, l := range raw {
+		var dir, key string
+		switch {
+		case l.OutwardIssue != nil && l.OutwardIssue.Key != "":
+			dir, key = DirectionOutward, l.OutwardIssue.Key
+		case l.InwardIssue != nil && l.InwardIssue.Key != "":
+			dir, key = DirectionInward, l.InwardIssue.Key
+		default:
+			continue
+		}
+		out = append(out, IssueLink{ID: l.ID, Type: l.Type.Name, Direction: dir, Key: key, Inward: l.Type.Inward, Outward: l.Type.Outward})
+	}
+	return out
 }
 
 // rawStatus is the status field: its display name plus the status category,
@@ -125,6 +158,7 @@ func (c *Client) mapIssue(key string, f rawFields) Issue {
 		Duedate:        f.Duedate,
 		Reporter:       f.Reporter.toUser(),
 		Assignee:       f.Assignee.toUser(),
+		Links:          mapLinks(f.IssueLinks),
 	}
 }
 
@@ -198,7 +232,7 @@ func (c *Client) SearchPage(ctx context.Context, jql string, limit int, exp Expa
 	if strings.TrimSpace(jql) == "" {
 		return nil, fmt.Errorf("pjira: empty jql")
 	}
-	fields := []string{"summary", "status", "issuetype", "labels", "priority", "project", "created", "updated", "duedate", "reporter", "assignee", "parent"}
+	fields := []string{"summary", "status", "issuetype", "labels", "priority", "project", "created", "updated", "duedate", "reporter", "assignee", "parent", "issuelinks"}
 	if exp.Comments {
 		fields = append(fields, "comment")
 	}
@@ -310,7 +344,7 @@ func (c *Client) GetIssue(ctx context.Context, key string) (*Issue, error) {
 		return nil, fmt.Errorf("pjira: empty issue key")
 	}
 	endpoint := c.BaseURL + "/rest/api/3/issue/" + url.PathEscape(key) +
-		"?fields=summary,status,issuetype,labels,priority,project,created,updated,duedate,reporter,assignee,parent"
+		"?fields=summary,status,issuetype,labels,priority,project,created,updated,duedate,reporter,assignee,parent,issuelinks"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, err
@@ -423,7 +457,94 @@ func (c *Client) CreateIssue(ctx context.Context, req CreateIssueRequest) (*Crea
 	if raw.Key == "" {
 		return nil, fmt.Errorf("pjira: create issue: response missing key")
 	}
-	return &CreateIssueResult{Key: raw.Key, URL: c.browseURL(raw.Key)}, nil
+	res := &CreateIssueResult{Key: raw.Key, URL: c.browseURL(raw.Key)}
+	for _, l := range req.Links {
+		lr, err := c.CreateLink(ctx, CreateLinkRequest{Key: raw.Key, Type: l.Type, Direction: l.Direction, Other: l.Other})
+		if err != nil {
+			return res, fmt.Errorf("pjira: issue %s was created but a link failed: %w", raw.Key, err)
+		}
+		res.Links = append(res.Links, *lr)
+	}
+	return res, nil
+}
+
+// CreateLink links two issues via POST /rest/api/3/issueLink. Type is the raw
+// Jira link type name. Direction says which side Other is on relative to Key:
+// DirectionOutward makes Other the outward issue ("Key blocks Other" for type
+// Blocks), DirectionInward makes Other the inward issue ("Key is blocked by
+// Other"). Jira answers 201 with no body, so the result echoes the request.
+func (c *Client) CreateLink(ctx context.Context, req CreateLinkRequest) (*LinkResult, error) {
+	key := strings.TrimSpace(req.Key)
+	typ := strings.TrimSpace(req.Type)
+	other := strings.TrimSpace(req.Other)
+	if key == "" || other == "" {
+		return nil, fmt.Errorf("pjira: empty issue key")
+	}
+	if typ == "" {
+		return nil, fmt.Errorf("pjira: empty link type")
+	}
+	var inward, outward string
+	switch req.Direction {
+	case DirectionOutward:
+		inward, outward = key, other
+	case DirectionInward:
+		inward, outward = other, key
+	default:
+		return nil, fmt.Errorf("pjira: link direction %q must be %q or %q", req.Direction, DirectionInward, DirectionOutward)
+	}
+	reqBody, err := json.Marshal(map[string]any{
+		"type":         map[string]string{"name": typ},
+		"inwardIssue":  map[string]string{"key": inward},
+		"outwardIssue": map[string]string{"key": outward},
+	})
+	if err != nil {
+		return nil, err
+	}
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/rest/api/3/issueLink", bytes.NewReader(reqBody))
+	if err != nil {
+		return nil, err
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	resp, err := c.do(httpReq)
+	if err != nil {
+		return nil, fmt.Errorf("pjira: create link %s: %w", key, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusUnauthorized {
+		return nil, fmt.Errorf("pjira: create link %s: unauthenticated", key)
+	}
+	if resp.StatusCode/100 != 2 {
+		return nil, fmt.Errorf("pjira: create link %s: status %s%s", key, resp.Status, decodeJiraError(resp.Body))
+	}
+	return &LinkResult{Key: key, Type: typ, Direction: req.Direction, Other: other}, nil
+}
+
+// DeleteLink removes a link by its Jira link id (IssueLink.ID) via
+// DELETE /rest/api/3/issueLink/{id}.
+func (c *Client) DeleteLink(ctx context.Context, id string) (*DeleteLinkResult, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return nil, fmt.Errorf("pjira: empty link id")
+	}
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodDelete, c.BaseURL+"/rest/api/3/issueLink/"+url.PathEscape(id), nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.do(httpReq)
+	if err != nil {
+		return nil, fmt.Errorf("pjira: delete link %s: %w", id, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, fmt.Errorf("pjira: link %s not found", id)
+	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		return nil, fmt.Errorf("pjira: delete link %s: unauthenticated", id)
+	}
+	if resp.StatusCode/100 != 2 {
+		return nil, fmt.Errorf("pjira: delete link %s: status %s%s", id, resp.Status, decodeJiraError(resp.Body))
+	}
+	return &DeleteLinkResult{ID: id, Deleted: true}, nil
 }
 
 // rawTransition is one available transition from

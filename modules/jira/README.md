@@ -17,7 +17,11 @@ specifics are injected as configuration at the edge.
 - `pjira auth-status` — credential check.
 - `pjira create --project <KEY> --type <NAME> --summary <TEXT> [--description <TEXT>]` — creates
   an issue; writes `{key,url}`. `--description` is plain text, encoded to Atlassian Document
-  Format (`pjira.EncodeADFText`) before being sent.
+  Format (`pjira.EncodeADFText`) before being sent. `--link TYPE:DIRECTION:OTHER-KEY`
+  (repeatable) links the new issue at create time; see "Issue links".
+- `pjira link-create <KEY> <TYPE> <inward|outward> <OTHER-KEY>` — link two issues; writes
+  `{key,type,direction,other}`.
+- `pjira link-delete <LINK-ID>` — delete a link by its id (`links[].id`); writes `{id,deleted}`.
 
 ### Issue JSON
 
@@ -34,6 +38,39 @@ each entry of `items`. Always present: `key`, `summary`, `status`, `issuetype`,
 
 Epic membership is read from `parent` only; the legacy Epic Link custom field is
 not read (no tenant-specific custom field ids live in `pkg/pjira`).
+
+### Issue links
+
+`pjira issue` and `pjira search` request Jira's `issuelinks` field and expose each link
+as one typed edge in a `links` array (omitted when the issue has none):
+
+```json
+"links": [
+  {"id": "10001", "type": "Blocks", "direction": "outward", "key": "ENG-2",
+   "inward": "is blocked by", "outward": "blocks"}
+]
+```
+
+- `type` is the RAW Jira link type name (`Blocks`, `Relates`, a tenant's custom names).
+  pjira never maps it to any other vocabulary; a consumer owns that mapping.
+- `key` is the OTHER issue. `direction` says which side of the link it is on:
+  `outward` means it is the link's outward issue, so this issue reads
+  "`outward` wording + `key`" (`blocks ENG-2`); `inward` means it is the inward issue
+  ("`inward` wording + `key`", `is blocked by ENG-1`). `inward` and `outward` are the
+  link type's own wording for the two sides.
+- `id` is what `link-delete` takes. `link-create` and create-time links return no id
+  (Jira's `POST /rest/api/3/issueLink` answers 201 with no body); read the issue to get it.
+- `link-create A Blocks outward B` makes A block B; `link-create B Blocks inward A` is the
+  same edge. An unknown link type is Jira's own error, surfaced in the message.
+
+Design: create-time links are a repeatable `--link TYPE:DIRECTION:OTHER-KEY` on
+`pjira create`, executed as follow-up `issueLink` POSTs after the issue exists (parsed
+from the right, so a type name may contain a colon). This reuses the one write path of
+`link-create` rather than Jira's `update.issuelinks` create payload, whose per-link
+shape differs and cannot be tested against anything but the same endpoint. The cost is
+that create and link are not atomic: if a link fails, the issue stays, `create` exits
+non-zero with `issue KEY was created but a link failed`, and the `{key,url,links}` of
+what succeeded is still written to stdout so the caller can finish with `link-create`.
 
 ### Configuration
 

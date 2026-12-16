@@ -191,6 +191,7 @@ func newSearchCmd() *cobra.Command {
 
 func newCreateCmd() *cobra.Command {
 	var project, issueType, summary, description string
+	var linkFlags []string
 	c := &cobra.Command{
 		Use:   "create",
 		Short: "Create a new issue; writes {key,url} JSON",
@@ -204,6 +205,14 @@ func newCreateCmd() *cobra.Command {
 			if strings.TrimSpace(summary) == "" {
 				return fmt.Errorf("pjira create: --summary is required")
 			}
+			var links []pjira.LinkSpec
+			for _, lf := range linkFlags {
+				ls, err := parseLinkFlag(lf)
+				if err != nil {
+					return err
+				}
+				links = append(links, ls)
+			}
 			cl, _, err := newClient(cmd)
 			if err != nil {
 				return err
@@ -213,8 +222,13 @@ func newCreateCmd() *cobra.Command {
 				IssueType:   issueType,
 				Summary:     summary,
 				Description: description,
+				Links:       links,
 			})
 			if err != nil {
+				if res != nil {
+					// The issue exists; keep its key on stdout so the caller can finish the links.
+					_ = writeJSON(cmd, res)
+				}
 				return err
 			}
 			return writeJSON(cmd, res)
@@ -224,7 +238,68 @@ func newCreateCmd() *cobra.Command {
 	c.Flags().StringVar(&issueType, "type", "", "issue type name (required)")
 	c.Flags().StringVar(&summary, "summary", "", "issue summary (required)")
 	c.Flags().StringVar(&description, "description", "", "issue description, plain text (encoded to ADF)")
+	c.Flags().StringArrayVar(&linkFlags, "link", nil, "link the new issue, repeatable: TYPE:DIRECTION:OTHER-KEY (DIRECTION inward|outward; TYPE is the raw Jira link type name)")
 	return c
+}
+
+// parseLinkFlag parses TYPE:DIRECTION:KEY, splitting from the right so a link
+// type name that itself contains a colon still parses.
+func parseLinkFlag(v string) (pjira.LinkSpec, error) {
+	last := strings.LastIndex(v, ":")
+	if last < 0 {
+		return pjira.LinkSpec{}, fmt.Errorf("pjira create: --link %q: want TYPE:DIRECTION:KEY", v)
+	}
+	rest, key := v[:last], strings.TrimSpace(v[last+1:])
+	mid := strings.LastIndex(rest, ":")
+	if mid < 0 {
+		return pjira.LinkSpec{}, fmt.Errorf("pjira create: --link %q: want TYPE:DIRECTION:KEY", v)
+	}
+	typ, dir := strings.TrimSpace(rest[:mid]), strings.TrimSpace(rest[mid+1:])
+	if typ == "" || key == "" || (dir != pjira.DirectionInward && dir != pjira.DirectionOutward) {
+		return pjira.LinkSpec{}, fmt.Errorf("pjira create: --link %q: want TYPE:DIRECTION:KEY with DIRECTION inward or outward", v)
+	}
+	return pjira.LinkSpec{Type: typ, Direction: dir, Other: key}, nil
+}
+
+func newLinkCreateCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "link-create <KEY> <TYPE> <inward|outward> <OTHER-KEY>",
+		Short: "Link two issues by raw Jira link type name; writes {key,type,direction,other} JSON",
+		Long: "Link KEY to OTHER-KEY. TYPE is the raw Jira link type name (for example Blocks). " +
+			"DIRECTION says which side OTHER-KEY is on, as in the `links` of `pjira issue`: " +
+			"`outward` makes OTHER-KEY the outward issue (`link-create A Blocks outward B` = A blocks B).",
+		Args: cobra.ExactArgs(4),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, _, err := newClient(cmd)
+			if err != nil {
+				return err
+			}
+			res, err := c.CreateLink(cmd.Context(), pjira.CreateLinkRequest{Key: args[0], Type: args[1], Direction: args[2], Other: args[3]})
+			if err != nil {
+				return err
+			}
+			return writeJSON(cmd, res)
+		},
+	}
+}
+
+func newLinkDeleteCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "link-delete <LINK-ID>",
+		Short: "Delete an issue link by its id (links[].id from `pjira issue`); writes {id,deleted} JSON",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, _, err := newClient(cmd)
+			if err != nil {
+				return err
+			}
+			res, err := c.DeleteLink(cmd.Context(), args[0])
+			if err != nil {
+				return err
+			}
+			return writeJSON(cmd, res)
+		},
+	}
 }
 
 func newTransitionCmd() *cobra.Command {
@@ -314,7 +389,7 @@ func NewRootCmd() *cobra.Command {
 		SilenceErrors: true,
 	}
 	root.PersistentFlags().String("config", "", "path to config TOML (default: $XDG_CONFIG_HOME/pjira/config.toml)")
-	root.AddCommand(newIssueCmd(), newSearchCmd(), newAuthStatusCmd(), newCreateCmd(), newTransitionCmd(), newCommentCmd())
+	root.AddCommand(newIssueCmd(), newSearchCmd(), newAuthStatusCmd(), newCreateCmd(), newTransitionCmd(), newCommentCmd(), newLinkCreateCmd(), newLinkDeleteCmd())
 	return root
 }
 

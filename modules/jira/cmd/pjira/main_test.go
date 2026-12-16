@@ -470,6 +470,8 @@ func subcommands() []subcommand {
 		{"create", []string{"create", "--project", "ENG", "--type", "Bug", "--summary", "S"}},
 		{"transition", []string{"transition", "ENG-1", "Done"}},
 		{"comment", []string{"comment", "ENG-1", "hi"}},
+		{"link-create", []string{"link-create", "ENG-1", "Blocks", "outward", "ENG-2"}},
+		{"link-delete", []string{"link-delete", "10001"}},
 	}
 }
 
@@ -553,6 +555,8 @@ func TestCLI_TenantErrorPropagates(t *testing.T) {
 		{"create", []string{"create", "--project", "ENG", "--type", "Bug", "--summary", "S"}},
 		{"transition", []string{"transition", "ENG-1", "Done"}},
 		{"comment", []string{"comment", "ENG-1", "hi"}},
+		{"link-create", []string{"link-create", "ENG-1", "Blocks", "outward", "ENG-2"}},
+		{"link-delete", []string{"link-delete", "10001"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -742,5 +746,99 @@ func TestCLI_RateLimitLine_authStatus(t *testing.T) {
 	}
 	if lines := rateLimitLines(t, errOut); len(lines) != 1 || lines[0]["remaining"] != 88.0 {
 		t.Errorf("lines = %v", lines)
+	}
+}
+
+func TestParseLinkFlag(t *testing.T) {
+	got, err := parseLinkFlag("Blocks:outward:ENG-2")
+	if err != nil || got.Type != "Blocks" || got.Direction != "outward" || got.Other != "ENG-2" {
+		t.Errorf("got %+v, %v", got, err)
+	}
+	got, err = parseLinkFlag("Odd: Type:inward:ENG-3")
+	if err != nil || got.Type != "Odd: Type" || got.Direction != "inward" {
+		t.Errorf("colon in type: got %+v, %v", got, err)
+	}
+	for _, bad := range []string{"", "Blocks", "Blocks:ENG-2", "Blocks:sideways:ENG-2", ":outward:ENG-2", "Blocks:outward:"} {
+		if _, err := parseLinkFlag(bad); err == nil {
+			t.Errorf("want error for %q", bad)
+		}
+	}
+}
+
+func TestCLI_IssueLinks(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"key":"ENG-1","fields":{"summary":"s","status":{"name":"Open"},"issuelinks":[{"id":"7","type":{"name":"Blocks","inward":"is blocked by","outward":"blocks"},"outwardIssue":{"key":"ENG-2"}}]}}`))
+	}))
+	defer srv.Close()
+	out, err := runCLI(t, srv.URL, "issue", "ENG-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Links []map[string]string `json:"links"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"id": "7", "type": "Blocks", "direction": "outward", "key": "ENG-2", "inward": "is blocked by", "outward": "blocks"}
+	if len(got.Links) != 1 || !slices.Equal(mapPairs(got.Links[0]), mapPairs(want)) {
+		t.Errorf("links = %v", got.Links)
+	}
+}
+
+func mapPairs(m map[string]string) []string {
+	var out []string
+	for k, v := range m {
+		out = append(out, k+"="+v)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func TestCLI_LinkCreateAndDelete(t *testing.T) {
+	var seen []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Method+" "+r.URL.Path)
+		if r.Method == http.MethodPost {
+			w.WriteHeader(http.StatusCreated)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	out, err := runCLI(t, srv.URL, "link-create", "ENG-1", "Blocks", "outward", "ENG-2")
+	if err != nil || !strings.Contains(out, `"other": "ENG-2"`) {
+		t.Fatalf("link-create: %v\n%s", err, out)
+	}
+	out, err = runCLI(t, srv.URL, "link-delete", "7")
+	if err != nil || !strings.Contains(out, `"deleted": true`) {
+		t.Fatalf("link-delete: %v\n%s", err, out)
+	}
+	if !slices.Equal(seen, []string{"POST /rest/api/3/issueLink", "DELETE /rest/api/3/issueLink/7"}) {
+		t.Errorf("requests = %v", seen)
+	}
+	if _, err := runCLI(t, srv.URL, "link-create", "ENG-1", "Blocks", "outward"); err == nil {
+		t.Error("link-create with missing arg must fail")
+	}
+}
+
+func TestCLI_CreateWithLinks(t *testing.T) {
+	var links int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusCreated)
+		if r.URL.Path == "/rest/api/3/issue" {
+			_, _ = w.Write([]byte(`{"key":"ENG-100"}`))
+			return
+		}
+		links++
+	}))
+	defer srv.Close()
+	out, err := runCLI(t, srv.URL, "create", "--project", "ENG", "--type", "Task", "--summary", "s",
+		"--link", "Blocks:outward:ENG-2", "--link", "Relates:inward:ENG-3")
+	if err != nil || links != 2 || !strings.Contains(out, `"links"`) {
+		t.Fatalf("err=%v links=%d out=%s", err, links, out)
+	}
+	if _, err := runCLI(t, srv.URL, "create", "--project", "ENG", "--type", "Task", "--summary", "s", "--link", "bogus"); err == nil {
+		t.Error("bad --link must fail before any request")
 	}
 }

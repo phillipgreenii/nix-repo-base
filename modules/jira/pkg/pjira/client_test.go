@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -1046,5 +1047,183 @@ func TestPjiraParentDecoded(t *testing.T) {
 				t.Errorf("items = %+v, want Parent %q", res.Items, c.want)
 			}
 		})
+	}
+}
+
+const linksIssueJSON = `{"key":"ENG-1","fields":{"summary":"s","status":{"name":"Open"},"issuelinks":[
+ {"id":"10001","type":{"name":"Blocks","inward":"is blocked by","outward":"blocks"},"outwardIssue":{"key":"ENG-2"}},
+ {"id":"10002","type":{"name":"Relates","inward":"relates to","outward":"relates to"},"inwardIssue":{"key":"ENG-3"}},
+ {"id":"10003","type":{"name":"Odd Type: x","inward":"i","outward":"o"}}]}}`
+
+// TestGetIssue_readsIssueLinks pins that issuelinks is requested and each entry
+// becomes a typed edge with the raw type name and the other issue's key.
+func TestGetIssue_readsIssueLinks(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.Contains(r.URL.RawQuery, "issuelinks") {
+			t.Errorf("issuelinks not requested: %s", r.URL.RawQuery)
+		}
+		_, _ = w.Write([]byte(linksIssueJSON))
+	}))
+	defer srv.Close()
+	iss, err := testClient(srv).GetIssue(context.Background(), "ENG-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []IssueLink{
+		{ID: "10001", Type: "Blocks", Direction: DirectionOutward, Key: "ENG-2", Inward: "is blocked by", Outward: "blocks"},
+		{ID: "10002", Type: "Relates", Direction: DirectionInward, Key: "ENG-3", Inward: "relates to", Outward: "relates to"},
+	}
+	if !reflect.DeepEqual(iss.Links, want) {
+		t.Errorf("links = %+v, want %+v", iss.Links, want)
+	}
+}
+
+// TestSearch_readsIssueLinks pins that search requests and maps issuelinks too.
+func TestSearch_readsIssueLinks(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		if !strings.Contains(string(b), `"issuelinks"`) {
+			t.Errorf("issuelinks not requested: %s", b)
+		}
+		_, _ = w.Write([]byte(`{"issues":[` + linksIssueJSON + `]}`))
+	}))
+	defer srv.Close()
+	res, err := testClient(srv).Search(context.Background(), "project = ENG", 10, ExpandOpts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Items) != 1 || len(res.Items[0].Links) != 2 || res.Items[0].Links[0].Type != "Blocks" {
+		t.Errorf("items = %+v", res.Items)
+	}
+}
+
+func TestCreateLink_directionsAndRequestShape(t *testing.T) {
+	for _, tc := range []struct{ dir, inward, outward string }{
+		{DirectionOutward, "ENG-1", "ENG-2"},
+		{DirectionInward, "ENG-2", "ENG-1"},
+	} {
+		t.Run(tc.dir, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodPost || r.URL.Path != "/rest/api/3/issueLink" {
+					t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+				}
+				var body struct {
+					Type         struct{ Name string }
+					InwardIssue  struct{ Key string }
+					OutwardIssue struct{ Key string }
+				}
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Fatal(err)
+				}
+				if body.Type.Name != "Blocks" || body.InwardIssue.Key != tc.inward || body.OutwardIssue.Key != tc.outward {
+					t.Errorf("body = %+v, want inward %s outward %s", body, tc.inward, tc.outward)
+				}
+				w.WriteHeader(http.StatusCreated)
+			}))
+			defer srv.Close()
+			got, err := testClient(srv).CreateLink(context.Background(), CreateLinkRequest{Key: "ENG-1", Type: "Blocks", Direction: tc.dir, Other: "ENG-2"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Key != "ENG-1" || got.Type != "Blocks" || got.Direction != tc.dir || got.Other != "ENG-2" {
+				t.Errorf("result = %+v", got)
+			}
+		})
+	}
+}
+
+func TestCreateLink_errors(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"errorMessages":["No issue link type with name 'Nope' found."]}`))
+	}))
+	defer srv.Close()
+	c := testClient(srv)
+	if _, err := c.CreateLink(context.Background(), CreateLinkRequest{Key: "A-1", Type: "Nope", Direction: "outward", Other: "A-2"}); err == nil || !strings.Contains(err.Error(), "No issue link type") {
+		t.Errorf("want Jira message surfaced, got %v", err)
+	}
+	for _, r := range []CreateLinkRequest{
+		{Key: "", Type: "T", Direction: "outward", Other: "A-2"},
+		{Key: "A-1", Type: "", Direction: "outward", Other: "A-2"},
+		{Key: "A-1", Type: "T", Direction: "sideways", Other: "A-2"},
+		{Key: "A-1", Type: "T", Direction: "outward", Other: ""},
+	} {
+		if _, err := c.CreateLink(context.Background(), r); err == nil {
+			t.Errorf("want validation error for %+v", r)
+		}
+	}
+	srv401 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }))
+	defer srv401.Close()
+	if _, err := testClient(srv401).CreateLink(context.Background(), CreateLinkRequest{Key: "A-1", Type: "T", Direction: "outward", Other: "A-2"}); err == nil || !strings.Contains(err.Error(), "unauthenticated") {
+		t.Errorf("want unauthenticated, got %v", err)
+	}
+}
+
+func TestDeleteLink(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodDelete {
+			t.Errorf("method = %s", r.Method)
+		}
+		switch r.URL.Path {
+		case "/rest/api/3/issueLink/10001":
+			w.WriteHeader(http.StatusNoContent)
+		case "/rest/api/3/issueLink/404":
+			w.WriteHeader(http.StatusNotFound)
+		default:
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	defer srv.Close()
+	c := testClient(srv)
+	got, err := c.DeleteLink(context.Background(), "10001")
+	if err != nil || got.ID != "10001" || !got.Deleted {
+		t.Errorf("got %+v, %v", got, err)
+	}
+	if _, err := c.DeleteLink(context.Background(), "404"); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Errorf("want not found, got %v", err)
+	}
+	if _, err := c.DeleteLink(context.Background(), " "); err == nil {
+		t.Error("want error for empty id")
+	}
+}
+
+// TestCreateIssue_createTimeLinks pins that links are POSTed after the issue
+// exists, with the new key, and that a failing link reports the created key.
+func TestCreateIssue_createTimeLinks(t *testing.T) {
+	var linkBodies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/rest/api/3/issue":
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"key":"ENG-9"}`))
+		case "/rest/api/3/issueLink":
+			b, _ := io.ReadAll(r.Body)
+			linkBodies = append(linkBodies, string(b))
+			if len(linkBodies) == 2 {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			w.WriteHeader(http.StatusCreated)
+		}
+	}))
+	defer srv.Close()
+	req := CreateIssueRequest{Project: "ENG", IssueType: "Task", Summary: "s", Links: []LinkSpec{
+		{Type: "Blocks", Direction: DirectionOutward, Other: "ENG-2"},
+	}}
+	res, err := testClient(srv).CreateIssue(context.Background(), req)
+	if err != nil || len(res.Links) != 1 || res.Links[0].Key != "ENG-9" || res.Links[0].Other != "ENG-2" {
+		t.Fatalf("res = %+v, err = %v", res, err)
+	}
+	if !strings.Contains(linkBodies[0], `"inwardIssue":{"key":"ENG-9"}`) {
+		t.Errorf("link body = %s", linkBodies[0])
+	}
+	req.Links = append(req.Links, LinkSpec{Type: "Relates", Direction: DirectionInward, Other: "ENG-3"})
+	linkBodies = nil
+	res, err = testClient(srv).CreateIssue(context.Background(), req)
+	if err == nil || !strings.Contains(err.Error(), "ENG-9 was created") {
+		t.Errorf("want created-key error, got %v", err)
+	}
+	if res == nil || res.Key != "ENG-9" {
+		t.Errorf("partial result = %+v", res)
 	}
 }
