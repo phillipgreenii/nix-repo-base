@@ -2926,7 +2926,7 @@
             # Hermetically verify the exported darwinModules.default (the aggregate
             # the machine actually imports) registers logSources.pn, and --
             # since pg-go-mutate-tui's darwin module now shares this same
-            # aggregate -- its logSources/metricsTargets/alertRuleFiles too.
+            # aggregate -- its logSources/metricsTargets too.
             pn-logsources-registration =
               let
                 eval = pkgs.lib.evalModules {
@@ -2994,8 +2994,8 @@
                   throw "pg-go-mutate-tui darwin module registered the wrong metrics port"
                 else if (obs.metricsTargets.pg-go-mutate-tui.noLaunchdJobReason or "") == "" then
                   throw "pg-go-mutate-tui darwin module did not set metricsTargets.pg-go-mutate-tui.noLaunchdJobReason"
-                else if obs.alertRuleFiles != [ ./modules/pg-go-mutate/pg-go-mutate-tui/alerting-delete.yaml ] then
-                  throw "pg-go-mutate-tui darwin module did not register its Grafana delete file in alertRuleFiles"
+                else if obs.alertRuleFiles != [ ] then
+                  throw "pg-go-mutate-tui darwin module registered a Grafana rule file in alertRuleFiles"
                 else if
                   obs.prometheusRuleFiles != [ ./modules/pg-go-mutate/pg-go-mutate-tui/alerting/rules.yaml ]
                 then
