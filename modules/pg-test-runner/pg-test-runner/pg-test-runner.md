@@ -100,18 +100,20 @@ exit `13`.
 The unit template spells the race detector as the whole-token placeholder `{race}`. It renders as
 `-race`, except when `PG_TEST_RUNNER_RACE=0`, in which case the token is dropped. With the variable
 unset the race detector stays on (direct and `--all` runs are unchanged). The `run-unit-tests` hook
-wrapper sets it by stage:
+wrapper sets it to `0` for every hook stage when the caller has not set it:
 
 | Stage                      | `PG_TEST_RUNNER_RACE` | Go run                    |
 | -------------------------- | --------------------- | ------------------------- |
 | commit-time (`pre-commit`) | `0`                   | `go test` without `-race` |
-| `pg-hooks run pre-land`    | `1`                   | `go test -race`           |
+| `pg-hooks run pre-land`    | `0`                   | `go test` without `-race` |
 
 Trade-off: a `-race` run is several times slower and was the largest single contributor to host
-load, so the commit hook skips it; a data race introduced by a commit therefore first surfaces at
-pre-land, not at commit time. The per-project `projectTimeouts` stay as they are (they were
-measured under load with `-race`). A caller that sets `PG_TEST_RUNNER_RACE` itself overrides the
-wrapper.
+load and pre-land timeouts, so no hook stage runs it. `-race` runs only when a caller asks for it,
+as agents do during development: run the direct whole-project command `pg-test-runner <go-project-dir>`
+(the directory holding `go.mod`) with `PG_TEST_RUNNER_RACE` unset, which keeps `-race` with no
+package scoping and the baked-in config. A data race is caught only by such a run (or by CI, once
+it exists). The per-project `projectTimeouts` stay as they are (they were measured under load with
+`-race`). A caller that sets `PG_TEST_RUNNER_RACE` itself overrides the wrapper.
 
 ## Running several projects at once
 

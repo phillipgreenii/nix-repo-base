@@ -46,12 +46,12 @@ run_wrapper() {
   [[ "$output" == *"RACE=0"* ]]
 }
 
-@test "pre-land run (transient file set) keeps the race detector" {
+@test "pre-land run (transient file set) also disables the race detector" {
   cd "$work/repo" || return 1
   run env -u NIX_BUILD_TOP -u IN_NIX_BUILD -u GOTOOLCHAIN -u PG_TEST_RUNNER_RACE \
     PG_TEST_RUNNER_TRANSIENT_FILE="$work/transient" PATH="$work/fakebin:$PATH" "$WRAPPER" some/file
   [ "$status" -eq 0 ]
-  [[ "$output" == *"RACE=1"* ]]
+  [[ "$output" == *"RACE=0"* ]]
 }
 
 @test "an explicit PG_TEST_RUNNER_RACE from the caller wins" {

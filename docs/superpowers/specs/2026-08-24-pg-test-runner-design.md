@@ -1,5 +1,12 @@
 # pg-test-runner — Label-Driven Direct Test Runner
 
+> **Superseded in part (Phillip, 2026-12-16):** `-race` is no longer part of the gate. Verbatim: "no
+> -race on the post-land. no package scoped runs, that would require calculating package
+> dependencies. that seems like too much." The hook wrapper sets `PG_TEST_RUNNER_RACE=0` at every
+> stage, and `-race` runs only when a caller asks for it (agents, during development). The mentions
+> of `-race` as part of the unit contract and the rejection of dropping it from the commit-time stage
+> below record the original decision and no longer hold.
+
 - **Date:** 2026-08-24
 - **Motivating context:** the workspace git-hook speed evaluation
   (`~/phillipg_mbp/docs/2026-08-24-git-hook-speed-evaluation.md`) found that all commit/push

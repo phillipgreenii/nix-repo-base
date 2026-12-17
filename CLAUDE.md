@@ -140,7 +140,8 @@ section only states the Go-specific conventions; read the spec for the cross-lan
   the pre-existing `hostile`) carry a REGISTERED Go build tag on the test file. An untagged test
   file is `unit` by default — the Go idiom, since unit cannot be positively tagged without
   breaking the default build.
-- **Unit-only**: `go test -race -run '^(Test|Example)' ./...`. `Fuzz*` targets are excluded (the
+- **Unit-only**: `go test -race -run '^(Test|Example)' ./...` (the hooks set `PG_TEST_RUNNER_RACE=0`,
+  so neither commit-time nor pre-land runs `-race`; agents run it during development). `Fuzz*` targets are excluded (the
   `-run` anchor never matches them), and `-fuzz` MUST NOT be passed for the unit tier — no
   seed-corpus replay in the commit-time run.
 - **All tests**: `go test -tags {allLabels} ./...`, where `{allLabels}` is every registered

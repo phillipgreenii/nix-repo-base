@@ -914,7 +914,7 @@ ptr_render_token() {
 # Host-wide run slots + niceness (bead pg2-r9ly8)
 # ---------------------------------------------------------------------------
 # Many agent sessions share one machine, and each commit-time / pre-land hook
-# run starts a `go test -race ./...` that by itself wants every core. Observed
+# run can start a `go test ./...` (with -race for a direct run) that by itself wants every core. Observed
 # 2026-10-07: 2-5 such runs at once plus nix builds pushed the 1m load average
 # to 50-150 on 11 cores. Two policies bound that, both configurable:
 #
@@ -1080,8 +1080,8 @@ ptr_invoke() {
   for tok in "${raw_tokens[@]}"; do
     # {race}: a whole-token placeholder for the Go race detector flag. It renders
     # as `-race` unless PG_TEST_RUNNER_RACE=0, in which case the token is
-    # dropped (not left empty). The commit-time hook sets it to 0 and pre-land
-    # to 1; an unset value keeps the race detector on, the historical behaviour.
+    # dropped (not left empty). The hook wrapper sets it to 0 at every stage;
+    # an unset value keeps the race detector on, the historical behaviour.
     if [[ $tok == "{race}" ]]; then
       if [[ ${PG_TEST_RUNNER_RACE:-1} != "0" ]]; then cmd+=("-race"); fi
       continue

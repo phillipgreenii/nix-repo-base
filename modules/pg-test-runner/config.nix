@@ -22,7 +22,7 @@
   jobs = 0; # 0 = resolve to CPU count at run time
   timeoutSeconds = 300;
   # Host-wide run limits (pg2-r9ly8). Many agent sessions share this machine
-  # and every commit-time / pre-land hook run starts a `go test -race ./...`
+  # and every commit-time / pre-land hook run starts a `go test ./...`
   # that alone wants all cores; 2-5 at once plus nix builds drove the 1m load
   # average to 50-150 on 11 cores (2026-10-07 router health review).
   #   maxConcurrentRuns: at most this many project invocations run at once
@@ -64,7 +64,8 @@
   # 2026-11-11): "900s is silly large for unit tests. it should be lower and we
   # should identify slow tests and resolve them." The slow tests were then
   # tiered behind build tags or made cheap, and each suite was re-measured on
-  # 2026-11-22 as `nice -n 10 go test -p 4 -race -timeout 900s ./...` (warm
+  # 2026-11-22 as `nice -n 10 go test -p 4 -race -timeout 900s ./...` (the gate
+  # no longer runs -race, so these are conservative; warm
   # build cache, host 1m load average 6.6-10.1, every package ok). The rule:
   # remove the override when the loaded run is at most a third of the 300s
   # default (100s, about 3x headroom); otherwise keep a lowered cap with a
@@ -173,8 +174,8 @@
         unit = [
           "go"
           "test"
-          # {race} renders as -race unless PG_TEST_RUNNER_RACE=0 (the
-          # commit-time hook), so races surface at pre-land; see
+          # {race} renders as -race unless PG_TEST_RUNNER_RACE=0 (set by
+          # every hook stage), so hooks never run -race; see
           # pg-test-runner.md "Race detector policy".
           "{race}"
           "-p"
