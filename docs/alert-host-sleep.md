@@ -263,10 +263,26 @@ For example, pg-router's `pg_router_source_last_success_age_seconds` is listed (
 ## The Loki gap
 
 Rules with a Loki datasource are outside H3, H4, H6 and H8 by engine: no log-side gate exists. They
-still need H1 (a `sleep_class`) and H5. This is a known gap, tracked by a follow-up on the migration
-that makes Loki rules native. Until that port, gate a Grafana-managed Loki rule such as
-`pg-osx-notifier-silent` with a Prometheus refId instead. The same X6 check is added to
-`mkLokiRules` once Loki rules are native.
+still need H1 (a `sleep_class`) and H5. The same X6 check is added to `mkLokiRules` once Loki rules
+are native.
+
+A Loki rule needs no Prometheus awake gate, because the class decides the gate, not the datasource:
+an `event` rule takes none (a sleeping host writes no log lines, so its count falls to zero and
+resolves, which the class accepts), and a `persistent` rule MUST NOT have one.
+
+Ungated Grafana-managed Loki rules (each declares its `sleep_class`, none needs a gate):
+
+| Rule uid                        | `sleep_class` | Why no gate                                     |
+| ------------------------------- | ------------- | ----------------------------------------------- |
+| `hermes-claude-login-lapsed`    | `event`       | counts error lines; no lines during sleep       |
+| `hermes-matrix-sync-stopped`    | `event`       | counts error lines; no lines during sleep       |
+| `matrix-conduit-errors`         | `event`       | counts error lines; no lines during sleep       |
+| `hermes-matrix-init-incomplete` | `persistent`  | reads a 7d window of one result line (a bridge) |
+
+Rules already ported to native Loki rules, which carry their `sleep_class` in the Loki rule file:
+`pg-osx-notifier-silent` (`staleness`, `absent_over_time` over 5m) and
+`pg-origin-guard-auth-unavailable` (`persistent`, a 2h `last_over_time` bridge). Update this list
+when a Grafana-managed Loki rule is added or ported.
 
 ## Porting
 
