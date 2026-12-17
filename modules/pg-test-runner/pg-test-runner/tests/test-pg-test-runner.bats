@@ -1217,6 +1217,29 @@ _scope_run() {
   [[ "$output" != *"example.com/scope/c"* ]]
 }
 
+@test "--files scope: a transient go list failure is retried, not widened to the whole module" {
+  _scope_config
+  _scope_repo
+  local real_go
+  real_go="$(command -v go)"
+  mkdir -p "$TEST_DIR/fakebin"
+  cat >"$TEST_DIR/fakebin/go" <<EOF
+#!/bin/bash
+if [[ \${1:-} == list && ! -e "$TEST_DIR/list-failed" ]]; then
+  : >"$TEST_DIR/list-failed"
+  exit 1
+fi
+exec "$real_go" "\$@"
+EOF
+  chmod +x "$TEST_DIR/fakebin/go"
+  PATH="$TEST_DIR/fakebin:$PATH" _scope_run proj/b/b.go
+  [ -e "$TEST_DIR/list-failed" ]
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[SCOPE]"* ]]
+  [[ "$output" != *"example.com/scope/a"* ]]
+  [[ "$output" != *"example.com/scope/c"* ]]
+}
+
 @test "--files scope: a testdata file selects the owning package plus importers" {
   _scope_config
   _scope_repo

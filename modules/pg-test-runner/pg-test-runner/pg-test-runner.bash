@@ -427,7 +427,7 @@ ptr_resolve_files_mode() {
 
   # Caches shared with the ptr_* helpers below through dynamic scope.
   local -A PTR_INPUTS_CACHE=() PTR_EXTRA_CACHE=() PTR_PINPUT_CACHE=() PTR_EMBED_CACHE=()
-  local f abs dir matches line mpath mlang flag scope
+  local f abs dir matches line mpath mlang flag scope rules
   for f in "$@"; do
     abs="$(ptr_abspath "$f")"
     dir="$(dirname "$abs")"
@@ -443,7 +443,8 @@ ptr_resolve_files_mode() {
         # A language with inputs.goPackages scopes the run to the packages the
         # file touches; "ALL" (or an empty field for any other language) keeps
         # the whole project.
-        if ptr_inputs_rules "$mlang" | grep -qx 'G:1'; then scope="$(ptr_go_scope "$abs" "$mpath" "$mlang")"; fi
+        rules="$(ptr_inputs_rules "$mlang")"
+        if [[ $'\n'$rules$'\n' == *$'\nG:1\n'* ]]; then scope="$(ptr_go_scope "$abs" "$mpath" "$mlang")"; fi
       else
         flag=0
       fi
@@ -730,10 +731,18 @@ ptr_go_scope() {
 # package, or the selection is every package. Never smaller than the touched
 # packages plus their importers.
 ptr_go_expand_scope() {
-  local project="$1" dirs="$2" listing
-  listing="$(cd "$project" && "$PTR_TIMEOUT" 120 go list -e -f \
-    $'{{.ImportPath}}\t{{with .Module}}{{.Dir}}{{end}}\t{{.Dir}}\t{{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' \
-    ./... 2>/dev/null)" || return 0
+  local project="$1" dirs="$2" listing=""
+  # `go list` can fail transiently on a loaded host; a failure here widens the
+  # run to the whole project, so retry before giving up. A real failure
+  # (broken module) fails every attempt and still falls back.
+  for _ in 1 2 3; do
+    if listing="$(cd "$project" && "$PTR_TIMEOUT" 120 go list -e -f \
+      $'{{.ImportPath}}\t{{with .Module}}{{.Dir}}{{end}}\t{{.Dir}}\t{{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' \
+      ./... 2>/dev/null)" && [[ -n $listing ]]; then
+      break
+    fi
+    listing=""
+  done
   [[ -z $listing ]] && return 0
 
   local -A dir_to_pkg=() imports=() selected=()
