@@ -39,7 +39,7 @@ bundle layout and the operator runbook are in [docs/hooks.md](docs/hooks.md).
 ```nix
 {
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-26.05-darwin";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-26.11";
     flake-parts.url = "github:hercules-ci/flake-parts";
     phillipgreenii-nix-base = {
       url = "github:phillipgreenii/nix-repo-base";

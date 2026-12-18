@@ -7,7 +7,7 @@
 #
 # 2026-12-02: cmux comes from unstable because stable's cmux lags. Retry
 # stable (pkgs.cmux straight from nixpkgs) after the next channel upgrade
-# (2026.11.*), then drop this overlay.
+# (2027.05.*; rechecked 2026-12-17: 26.11 has 0.64.22, unstable 0.65.2.2), then drop this overlay.
 _: {
   flake.overlays.cmux =
     final: prev:

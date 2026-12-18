@@ -14,7 +14,7 @@
 #     through `environment.etc."pg-nix-shim.json".text`;
 #   * asserts, at evaluation, the two properties a wrong setup would break.
 #
-# Open item resolved against the pinned nix-darwin (nix-darwin-26.05):
+# Open item resolved against the pinned nix-darwin (nix-darwin-26.11):
 #   * `environment.systemPath` is a list option (`listOf (either path str)`)
 #     whose `apply` joins it with ":" (derivations as "${p}/bin") into ONE
 #     STRING, so the final order is observable only as that string. Its

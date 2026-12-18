@@ -1,6 +1,6 @@
 # Narrow nix-darwin stubs for evaluating darwin/modules/pg-nix-shim standalone
 # (this repo has no nix-darwin flake input). They mirror the pinned nix-darwin
-# (nix-darwin-26.05) definitions the module depends on:
+# (nix-darwin-26.11) definitions the module depends on:
 #   * environment.systemPath: listOf (either path str), `apply` joins with ":"
 #     (derivations as "${p}/bin"); profile dirs at the default order and the
 #     system dirs at order 1200, as modules/environment/default.nix does;
