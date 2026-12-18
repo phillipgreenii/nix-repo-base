@@ -111,6 +111,17 @@ groups:
   C7 requires no absence form and C8 no no-data case for it, and a port MUST NOT add an absence arm
   that changes behaviour. A Loki rule meets the no-data case through a positive fixture that
   selects zero lines (see [Log rules](#log-rules)).
+  A GATED absence rule (an arm of the rule carries an accepted awake gate, G5, G60 or GW of
+  [the host-sleep contract](alert-host-sleep.md)) cannot fire on empty input, because the gate
+  empties the result. It MUST carry three promtool cases instead (operator ruling, Phillip,
+  2026-12-17, verbatim: "i think we need to ensure that things work as expected if there are no
+  data at all and when there is prometheus data and no metrics specific data and when both."):
+  (1) no data at all, `input_series` empty, `exp_alerts` empty (C8-NO-DATA; the rule cannot tell
+  sleep from a broken awake signal, the self-liveness guards cover that state); (2) the awake
+  series `up{job="prometheus"}` present at a 30s interval with enough samples to satisfy the gate
+  and none of the rule's own series, `exp_alerts` non-empty (C8-NO-ABSENCE); (3) the awake series
+  and the rule's own series both present, `exp_alerts` empty (C8-NO-PRESENT). An ungated absence
+  rule keeps the empty-input-fires case.
 - **R5.** A per-rule Grafana `execErrState: Error` MUST be replaced by two meta-rules: one on
   Prometheus' `prometheus_rule_evaluation_failures_total` by `rule_group` (owned by the Prometheus
   module) and one on the Loki ruler's evaluation-failure metric scraped from the Loki job (owned by
@@ -394,16 +405,16 @@ rule YAML, rendered from the option values or defaults the repo's checks run ove
 copies `tests` beside it and runs C1 to C8 over it exactly as over a registered source file. A
 machine's own values are rendered in the machine build, where X1 to X5 check them.
 
-| Check | Requirement                                                                                                                                                                                                                                                                                     |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| C1    | `promtool check rules` on every registered Prometheus rule file; `lokitool rules check` and `lokitool rules lint` on every registered Loki rule file.                                                                                                                                           |
-| C2    | R1 and R3 formats (including no hand-written `runbook_url`); `rule_uid` unique within the repo.                                                                                                                                                                                                 |
-| C3    | Every `runbook_id` resolves to a file in the repo's registered directories with the required headings; every `inhibited_by` uid appears in that runbook's "Possible causes".                                                                                                                    |
-| C4    | Every rule without a runbook is on the repo's undocumented list; the list only shrinks (Ratchet); an entry MAY name a template, covering all its generated rules.                                                                                                                               |
-| C5    | Every Loki rule's `service_name` selector names a log source registered in the repo.                                                                                                                                                                                                            |
-| C6    | Port record: every uid on the repo's `ported` list is a Prometheus or Loki `rule_uid` AND has a Grafana delete entry (the launchd-health generator is exempt); every Prometheus or Loki `rule_uid` is on `ported` or `new-rules`; no uid is both a Grafana rule and a ported rule.              |
-| C7    | Baseline equivalence and static field diff (R7).                                                                                                                                                                                                                                                |
-| C8    | `promtool test rules` (and the shared log-rule harness) actually RUN over every registered file's tests, and every `rule_uid` has at least one non-empty and one empty `exp_alerts` (log rules: a firing and a not-firing fixture), plus the no-data cases where they apply. C1 is syntax only. |
+| Check | Requirement                                                                                                                                                                                                                                                                                                                                                                                |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| C1    | `promtool check rules` on every registered Prometheus rule file; `lokitool rules check` and `lokitool rules lint` on every registered Loki rule file.                                                                                                                                                                                                                                      |
+| C2    | R1 and R3 formats (including no hand-written `runbook_url`); `rule_uid` unique within the repo.                                                                                                                                                                                                                                                                                            |
+| C3    | Every `runbook_id` resolves to a file in the repo's registered directories with the required headings; every `inhibited_by` uid appears in that runbook's "Possible causes".                                                                                                                                                                                                               |
+| C4    | Every rule without a runbook is on the repo's undocumented list; the list only shrinks (Ratchet); an entry MAY name a template, covering all its generated rules.                                                                                                                                                                                                                          |
+| C5    | Every Loki rule's `service_name` selector names a log source registered in the repo.                                                                                                                                                                                                                                                                                                       |
+| C6    | Port record: every uid on the repo's `ported` list is a Prometheus or Loki `rule_uid` AND has a Grafana delete entry (the launchd-health generator is exempt); every Prometheus or Loki `rule_uid` is on `ported` or `new-rules`; no uid is both a Grafana rule and a ported rule.                                                                                                         |
+| C7    | Baseline equivalence and static field diff (R7).                                                                                                                                                                                                                                                                                                                                           |
+| C8    | `promtool test rules` (and the shared log-rule harness) actually RUN over every registered file's tests, and every `rule_uid` has at least one non-empty and one empty `exp_alerts` (log rules: a firing and a not-firing fixture), plus the no-data cases where they apply (R4: for a gated absence rule the three cases C8-NO-DATA, C8-NO-ABSENCE and C8-NO-PRESENT). C1 is syntax only. |
 
 Port record. Each producing repo keeps ONE JSON file, `alerting/port-record.json`, with the keys
 `ported`, `new-rules`, `retired` and `undocumented`. `ported`, `new-rules` and `retired` are arrays

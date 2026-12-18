@@ -1240,6 +1240,47 @@ def check_c8(cfg, fl):
             c8_prometheus(cfg, path, tdir, rules, fl)
 
 
+def gate_series_of(group):
+    """(has up{job="prometheus"}, set of other series names) of a promtool test group's input_series."""
+    has_up, names = False, set()
+    for series in group.get("input_series") or []:
+        try:
+            node = promql.parse(str(series.get("series", "")))
+        except promql.PromqlSyntax:
+            continue
+        if sl.is_up_prometheus(node):
+            has_up = True
+        else:
+            names.add(promql.sel_name(node))
+    return has_up, names
+
+
+def awake_gated(rule):
+    """True when an arm of the rule carries an accepted awake gate (G5, G60 or GW), by the H3 parser."""
+    _, arms = gated_report(rule)
+    return any(not constant and any(g["kind"] in ("G5", "GW", "G60") for g in gates) for _, gates, constant in arms)
+
+
+def absence_cases(rule, mine, fl):
+    """The three no-data cases of a gated absence rule: no data quiet, awake and metric absent fires, both present quiet."""
+    uid = rule["uid"]
+    metrics = sl.selector_names(parse_expr(rule["expr"])) - {"up"}
+    if not any(empty and not firing for empty, firing, _, _ in mine):
+        fl.add("C8-NO-DATA", uid, "gated absence rule: no case with empty input_series and an empty exp_alerts (no data at all stays quiet)")
+    if not any(up and firing and not (names & metrics) for _, firing, up, names in mine):
+        fl.add(
+            "C8-NO-ABSENCE",
+            uid,
+            'gated absence rule: no case with up{job="prometheus"} awake, none of the rule\'s own series and a non-empty exp_alerts',
+        )
+    if not any(up and not firing and (names & metrics) for _, firing, up, names in mine):
+        fl.add(
+            "C8-NO-PRESENT",
+            uid,
+            'gated absence rule: no case with up{job="prometheus"} awake, the rule\'s own series present and an empty exp_alerts',
+        )
+
+
 def c8_prometheus(cfg, path, tdir, rules, fl):
     tests = promtool_tests(path)
     if not tests:
@@ -1258,21 +1299,28 @@ def c8_prometheus(cfg, path, tdir, rules, fl):
     for _, doc in tests:
         for group in doc.get("tests") or []:
             empty_input = not (group.get("input_series") or [])
+            has_up, names = gate_series_of(group)
             for art in group.get("alert_rule_test") or []:
-                cases.setdefault(art.get("alertname"), []).append((empty_input, bool(art.get("exp_alerts"))))
+                cases.setdefault(art.get("alertname"), []).append(
+                    (empty_input, bool(art.get("exp_alerts")), has_up, names)
+                )
     baseline = cfg.baseline()["rules"] if cfg.baseline_dir else {}
     for rule in rules:
         uid = rule["uid"]
         mine = cases.get(uid, [])
-        if not any(firing for _, firing in mine):
+        if not any(firing for _, firing, _, _ in mine):
             fl.add("C8-NO-FIRING", uid, "no test case with a non-empty exp_alerts")
-        if not any(not firing for _, firing in mine):
+        if not any(not firing for _, firing, _, _ in mine):
             fl.add("C8-NO-QUIET", uid, "no test case with an empty exp_alerts")
         if uid in baseline:
             needs = needs_no_data(baseline[uid]["rule"])
         else:
             needs = "absent_over_time(" in rule["expr"]
-        if needs and not any(empty and firing for empty, firing in mine):
+        if not needs:
+            continue
+        if awake_gated(rule):
+            absence_cases(rule, mine, fl)
+        elif not any(empty and firing for empty, firing, _, _ in mine):
             fl.add("C8-NO-DATA", uid, "no no-data case (empty input_series with a non-empty exp_alerts)")
 
 

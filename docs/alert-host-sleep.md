@@ -244,6 +244,12 @@ that would make X6 reject a rule it accepted before ships only together with the
   within `for` + 5m after it (H8-NO-SLEEP-CASE).
 - A case for a G5- or GW-gated rule uses `interval` of 30s or less: at `interval: 1m` the gate can
   never reach 8 samples (H8-INTERVAL).
+- A gated absence rule (an absence form such as `absent_over_time(` whose arm carries a G5, G60 or
+  GW gate, recognised by the same parser as H3) needs three cases in place of the empty-input-fires
+  case, checked by C8: no data at all with `exp_alerts: []` (C8-NO-DATA); `up{job="prometheus"}`
+  awake at a 30s interval and none of the rule's own series with a non-empty `exp_alerts`
+  (C8-NO-ABSENCE); both present with `exp_alerts: []` (C8-NO-PRESENT). An ungated absence rule keeps
+  the empty-input-fires case. These are in addition to the H8 sleep case.
 - Every `persistent` rule uid has a case whose series has a gap of 7m or more followed by a firing
   expectation (H8-NO-GAP-CASE).
 - A repo's `causes` and `counterReplacements` hold per rule (H7-CAUSE, H7-COUNTER): a by-design

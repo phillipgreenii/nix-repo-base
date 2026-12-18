@@ -1,0 +1,22 @@
+rule_files:
+  - ../rules.yaml
+evaluation_interval: 30s
+tests:
+  - name: no data is quiet
+    interval: 30s
+    input_series: []
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: gated-a
+        exp_alerts: []
+  - name: both present is quiet
+    interval: 30s
+    input_series:
+      - series: up{job="prometheus"}
+        values: "1x30"
+      - series: foo
+        values: "1x30"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: gated-a
+        exp_alerts: []

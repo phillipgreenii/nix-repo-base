@@ -295,6 +295,21 @@ in
         done
         touch $out
       '';
+  # A gated absence rule passes C8 with the three no-data cases: no data quiet, awake with its metric
+  # absent fires, both present quiet. Each case removed fails with its own finding (negative/c8-gated-*).
+  alert-contract-good-c8-gated-absence =
+    pkgs.runCommand "alert-contract-good-c8-gated-absence"
+      {
+        nativeBuildInputs = [
+          tool
+          pkgs.prometheus.cli
+        ];
+      }
+      ''
+        cd ${./good-c8-gated}
+        alert-contract-check c8 --config config.json --root .
+        touch $out
+      '';
   # A port record that lists only a template entry covers every baseline uid the template's fixture
   # rule files produce: C7 passes with no string entries.
   alert-contract-good-c7-template =
