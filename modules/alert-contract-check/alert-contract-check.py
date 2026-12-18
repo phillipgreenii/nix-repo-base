@@ -1261,6 +1261,11 @@ def awake_gated(rule):
     return any(not constant and any(g["kind"] in ("G5", "GW", "G60") for g in gates) for _, gates, constant in arms)
 
 
+def self_liveness_waived(rule):
+    """True when the rule carries the H3 self-liveness waiver: its waived arm fires on empty input by design."""
+    return waiver_of(rule) == ("H3", "self-liveness")
+
+
 def absence_cases(rule, mine, fl):
     """The three no-data cases of a gated absence rule: no data quiet, awake and metric absent fires, both present quiet."""
     uid = rule["uid"]
@@ -1318,7 +1323,7 @@ def c8_prometheus(cfg, path, tdir, rules, fl):
             needs = "absent_over_time(" in rule["expr"]
         if not needs:
             continue
-        if awake_gated(rule):
+        if awake_gated(rule) and not self_liveness_waived(rule):
             absence_cases(rule, mine, fl)
         elif not any(empty and firing for empty, firing, _, _ in mine):
             fl.add("C8-NO-DATA", uid, "no no-data case (empty input_series with a non-empty exp_alerts)")

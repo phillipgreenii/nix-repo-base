@@ -249,7 +249,8 @@ that would make X6 reject a rule it accepted before ships only together with the
   case, checked by C8: no data at all with `exp_alerts: []` (C8-NO-DATA); `up{job="prometheus"}`
   awake at a 30s interval and none of the rule's own series with a non-empty `exp_alerts`
   (C8-NO-ABSENCE); both present with `exp_alerts: []` (C8-NO-PRESENT). An ungated absence rule keeps
-  the empty-input-fires case. These are in addition to the H8 sleep case.
+  the empty-input-fires case, and so does a gated rule carrying an H3 `self-liveness` waiver (its
+  waived arm fires on empty input by design; the same waiver parser decides). These are in addition to the H8 sleep case.
 - Every `persistent` rule uid has a case whose series has a gap of 7m or more followed by a firing
   expectation (H8-NO-GAP-CASE).
 - A repo's `causes` and `counterReplacements` hold per rule (H7-CAUSE, H7-COUNTER): a by-design

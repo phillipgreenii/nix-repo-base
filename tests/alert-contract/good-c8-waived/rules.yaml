@@ -1,0 +1,16 @@
+groups:
+  - name: g
+    interval: 30s
+    rules:
+      - alert: waived-a
+        expr: (absent_over_time(foo[5m]) and on() (sum_over_time(up{job="prometheus"}[5m]) >= 8)) or sum(absent_over_time(up{job="prometheus"}[10m]))
+        for: 5m
+        labels:
+          rule_uid: waived-a
+          severity: warning
+        annotations:
+          title: T
+          summary: S
+          description: D
+          runbook_id: neg/rb
+          sleep_waive: "H3 self-liveness: rules.yaml:5"

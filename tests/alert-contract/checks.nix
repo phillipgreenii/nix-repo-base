@@ -310,6 +310,21 @@ in
         alert-contract-check c8 --config config.json --root .
         touch $out
       '';
+  # A gated absence rule whose absence form carries an H3 self-liveness waiver is judged as an ungated
+  # absence rule: the waived arm fires on empty input, so C8 needs that case, not the three gated cases.
+  alert-contract-good-c8-waived-absence =
+    pkgs.runCommand "alert-contract-good-c8-waived-absence"
+      {
+        nativeBuildInputs = [
+          tool
+          pkgs.prometheus.cli
+        ];
+      }
+      ''
+        cd ${./good-c8-waived}
+        alert-contract-check c8 --config config.json --root .
+        touch $out
+      '';
   # A port record that lists only a template entry covers every baseline uid the template's fixture
   # rule files produce: C7 passes with no string entries.
   alert-contract-good-c7-template =
