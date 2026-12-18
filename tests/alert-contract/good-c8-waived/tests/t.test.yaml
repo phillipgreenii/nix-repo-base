@@ -17,6 +17,7 @@ tests:
               summary: S
               description: D
               runbook_id: neg/rb
+              sleep_waive: "H3 self-liveness: rules.yaml:5"
   - name: both present is quiet
     interval: 30s
     input_series:
