@@ -148,6 +148,38 @@ Check H4 sizes the gate against `for` and E.
 - **`for` of 30m or more.** Use G60, or GC with W >= max(E, 1h). G5 and GW close at every hourly
   sleep and reset `for`.
 
+### Sizing under native Prometheus evaluation
+
+The bounds above do not depend on Grafana's replay, so the H4 thresholds stand. Derivation, for a
+G5-gated rule with a `for` of F and an E window, where a wake is at time w and the gate needs 8
+samples at a 30s scrape:
+
+1. The gate (8 samples in 5m) is false until the 8th post-wake sample, at w + 4m, and is
+   conservatively taken as w + 5m. Call that g = 5m.
+2. The first evaluation with the gate and the value both true sets `active_at` to a time of at least
+   w + g. Prometheus fires when an evaluation at time t has t - `active_at` >= F, so the earliest
+   firing time is w + g + F. The evaluation interval only delays firing past that, never earlier.
+3. Wake-time events leave an E window at w + E, so the value is false from then on and the pending
+   alert resets. No false firing requires w + E <= w + g + F, that is E <= F + 5m. The tool rejects
+   E >= F + 5m, which is the strict side of the same bound: for F = 5m and E = 30m, 30m >= 10m is
+   rejected (the tips-stale case, which needs GW(30m) or GC(30m, N)).
+4. GW(W) opens at w + g + W (every 1m step of the subquery needs the gate), so W >= E opens it
+   after the events left: w + 5m + 30m > w + 30m. G60 and a GC with W >= max(E, 1h) are likewise
+   independent of the evaluator.
+
+What native evaluation changes, and why H4 is unaffected:
+
+- Prometheus evaluates nothing while the host sleeps, so a replay cannot satisfy `for` during the
+  sleep. The first evaluation after the wake can compare `for` against wall-clock time, but a gated
+  rule's expression is empty then (no samples in the last 5m), so the pending alert resets and the
+  gate decides the outcome exactly as with Grafana.
+- A `keep_firing_for` is likewise compared with the wall clock at the first evaluation after a wake,
+  so a bridge of 15m does not carry across a sleep of 15m or more. That concerns H6 and the bridge
+  size, not H4; the 7 to 10 minute AC sleeps stay bridged.
+
+The native negative fixture `h4-native-tips-stale-g5` holds the worked case: G5 with a `for` of 5m
+and an E of 30m in a native rule file is rejected with H4-GATE-WINDOW.
+
 ## Rejected forms
 
 H5 rejects these forms in any rule. Each entry says what happened, with the file and line where it
@@ -305,8 +337,8 @@ When a Grafana rule file is ported to a native Prometheus rule file (the move de
   `persistent` rule add `keep_firing_for` of 15m or more. Rewrite each baseline case at the finer
   step (a linear `a+bxN` at half the step is `a+(b/2)x(2N)`); every other series MUST keep the
   baseline's values, and equivalence between sample points is approximate.
-- The H4 sizing assumes Grafana's replay of missed evaluations. Re-checking it for native Prometheus
-  evaluation is a follow-up on the migration, and until then the sizing stands as written.
+- The H4 sizing holds unchanged under native Prometheus evaluation; see
+  [Sizing under native Prometheus evaluation](#sizing-under-native-prometheus-evaluation).
 
 ## Related
 

@@ -1,0 +1,10 @@
+groups:
+  - name: g
+    rules:
+      # Native Prometheus evaluation: E is 30m and `for` is 5m, so G5 (open 5m after a wake) lets
+      # the wake-time events fire before they leave the window. H4 wants GW(30m) or GC here.
+      - alert: neg-native-tips-stale-g5
+        expr: '(time() - max by (repo) (pg_x_tips_last_run_timestamp_seconds) unless on(repo) label_replace(sum by (role) (increase(pg_x_blocked_seconds_total[30m])) > 0, "repo", "$1", "role", "(.+)") and on() (sum_over_time(up{job="prometheus"}[5m]) >= 8)) > 1800'
+        for: 5m
+        labels: { rule_uid: neg-native-tips-stale-g5, severity: warning }
+        annotations: { sleep_class: staleness, summary: s }
