@@ -603,6 +603,23 @@ differs, adds ` (override <name> changed)`. A plain worktree on the shared bundl
 inputs differ gets the worktree-differs message, which names the private reinstall command. Hooks
 still run when the bundle is stale.
 
+`pg-hooks run pre-land` is the gate that blocks a land, so it MUST name a stale PRIVATE bundle (the
+bundle in a linked worktree's own `<git-dir>/pg-hooks`, for example a workforest set member's) and
+its private reinstall command on EVERY run, with no once-per-stamp marker; the other verbs keep the
+once-per-stamp behaviour above. `pre-land` MUST NOT refuse and MUST NOT rebuild the bundle: the
+stale hooks still run, and the line only makes the cause visible when a later hook failure comes from
+the old definitions.
+
+```mermaid
+flowchart TD
+  A["pg-hooks run pre-land"] --> B{"Linked worktree with its own private bundle?"}
+  B -->|"no"| R["run the hooks"]
+  B -->|"yes"| C{"Stamp or override differs?"}
+  C -->|"no"| R
+  C -->|"yes"| W["print the stale line with the private reinstall command, every run"]
+  W --> R
+```
+
 `ff-merge-to-main` FF-4a refreshes the canonical clone's bundle after a successful land that touches
 a stamp input: it runs `<canonical>/.git/pg-hooks/reinstall` in the background through `bgrun`. A
 failure is reported in the land outcome and never fails the land.

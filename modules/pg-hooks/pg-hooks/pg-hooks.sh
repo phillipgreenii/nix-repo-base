@@ -610,6 +610,16 @@ cmd_run() {
     no_bundle_exit "$stage"
   fi
 
+  # pre-land is the gate that blocks a land, so a stale PRIVATE bundle (a linked
+  # worktree's own bundle) is named on EVERY run, not once per stamp: the hooks
+  # still run, and a later failure must not hide the cause. No refusal, no rebuild.
+  if [[ $stage == pre-land ]] && pgh_is_linked && [[ $RB_DIR == "$(pgh_private_dir)" ]] &&
+    compute_stale "$RB_DIR" "$RB_GEN"; then
+    local built_at
+    built_at=$(jq -r '.built_at // "unknown"' "$RB_DIR/$RB_GEN/source.json" 2>/dev/null) || built_at=unknown
+    pgh_msg_stale "$repo" "$built_at" "$(pgh_reinstall "$RB_DIR")" "$ST_NOTES"
+  fi
+
   local orig
   orig=$(pwd -P)
 

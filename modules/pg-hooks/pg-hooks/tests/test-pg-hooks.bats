@@ -1331,3 +1331,38 @@ Fix by hand, git add the file(s), then rerun pg-hooks fix." ]
   [ "$status" -eq 2 ]
   [[ $stderr == pg-hooks:* ]]
 }
+
+@test "run pre-land names a stale private bundle and its reinstall command on every run" {
+  pgh_t_track_flake_lock
+  command git worktree add -q "$GFH_WORK/wt" -b wt-branch
+  cd "$GFH_WORK/wt"
+  local priv
+  priv=$(command git rev-parse --path-format=absolute --git-dir)/pg-hooks
+  pgh_t_make_bundle "$priv" "0000000000000000000000000000000000000000"
+  printf '(cd /fixture/wt && nix run .#install-pre-commit-hooks -- --private)\n' >"$priv/reinstall"
+  command git commit -q --allow-empty -m second
+
+  local i
+  for i in 1 2; do
+    run --separate-stderr "$PGH_T_SUT" run pre-land
+    [ "$status" -eq 0 ]
+    [[ $stderr == *"pg-hooks: hook bundle is stale for fixture (built 2026-10-01T00:00:00Z)"* ]] || {
+      echo "run $i stderr: $stderr" >&2
+      return 1
+    }
+    [[ $stderr == *"Rebuild: (cd /fixture/wt && nix run .#install-pre-commit-hooks -- --private)"* ]]
+  done
+}
+
+@test "run pre-land stays quiet for a fresh private bundle" {
+  pgh_t_track_flake_lock
+  command git worktree add -q "$GFH_WORK/wt" -b wt-branch
+  cd "$GFH_WORK/wt"
+  local priv
+  priv=$(command git rev-parse --path-format=absolute --git-dir)/pg-hooks
+  pgh_t_make_bundle "$priv"
+  command git commit -q --allow-empty -m second
+  run --separate-stderr "$PGH_T_SUT" run pre-land
+  [ "$status" -eq 0 ]
+  [[ $stderr != *"stale"* ]]
+}
