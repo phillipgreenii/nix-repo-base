@@ -82,7 +82,7 @@ WRAPPER
       "tools": ["bats", "parallel"],
       "labelPrefix": "type:",
       "run": {
-        "unit": ["bats", "--jobs", "{jobs}", "--filter-tags", "{unitExclusion}", "tests/"],
+        "unit": ["bats", "--jobs", "{jobs}", "--filter-tags", "{unitExclusion}", "--allow-empty-suite", "tests/"],
         "labels": ["bats", "--filter-tags", "{label}", "tests/"],
         "all": ["bats", "tests/"]
       }
@@ -316,6 +316,34 @@ _bats_tagged() {
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"[PASS]"* ]]
+}
+
+@test "the unit tier passes when every bats test is tagged non-unit (empty suite)" {
+  mkdir -p "$TEST_DIR/repo/proj"
+  mkdir "$TEST_DIR/repo/.git"
+  _bats_tagged "$TEST_DIR/repo/proj" "integration"
+
+  cd "$TEST_DIR/repo/proj" || return 1
+  run "$SCRIPT" --labels unit .
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Found no tests"* ]]
+}
+
+@test "the shipped default config passes the unit tier on an all-integration bats project" {
+  # Only the assembled binary bakes the real default (modules/pg-test-runner/
+  # config.nix) in; the local wrapper has none, so skip there.
+  [[ -n "${SCRIPT_UNDER_TEST:-}" ]] || skip "needs the assembled binary's baked default config"
+  unset PG_TEST_RUNNER_CONFIG
+  mkdir -p "$TEST_DIR/repo/proj"
+  mkdir "$TEST_DIR/repo/.git"
+  _bats_tagged "$TEST_DIR/repo/proj" "integration"
+
+  cd "$TEST_DIR/repo/proj" || return 1
+  run "$SCRIPT" --labels unit .
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Found no tests"* ]]
 }
 
 @test "an explicit non-unit label selects only that tagged test" {

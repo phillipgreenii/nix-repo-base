@@ -318,6 +318,9 @@
           "{jobs}"
           "--filter-tags"
           "{unitExclusion}"
+          # A selection whose files are all tagged non-unit filters every test
+          # out; an empty unit tier is a pass, not bats' default exit 1.
+          "--allow-empty-suite"
           "tests/"
         ];
         # {label} repeats once per requested label: a single --filter-tags
