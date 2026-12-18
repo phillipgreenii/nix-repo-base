@@ -15,10 +15,6 @@
       type = lib.types.attrsOf lib.types.anything;
       default = { };
     };
-    alertRuleFiles = lib.mkOption {
-      type = lib.types.listOf lib.types.path;
-      default = [ ];
-    };
     logSources = lib.mkOption {
       type = lib.types.attrsOf lib.types.anything;
       default = { };

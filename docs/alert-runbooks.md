@@ -171,10 +171,9 @@ groups:
   [alert-host-sleep.md](alert-host-sleep.md) defines the classes, the waiver kinds and the gate or
   bridge each class needs; this page does not restate them. H1 enforces R8, not C2.
 
-Registration. `phillipgreenii.observability.prometheusRuleFiles` is a list of paths, beside the
-existing `alertRuleFiles`. This repo MUST export ONE options module declaring every option an app
+Registration. `phillipgreenii.observability.prometheusRuleFiles` is a list of paths. This repo MUST export ONE options module declaring every option an app
 module sets (`prometheusRuleFiles`, `lokiRuleFiles`, `alertRunbookDirs`,
-`alertmanager.inhibitionSources`, and the existing `alertRuleFiles` and `logSources` stubs).
+`alertmanager.inhibitionSources`, and the existing `logSources` stub).
 Sibling repos' evaluation tests MUST import it instead of writing inline stubs, and the repo that
 owns the observability stack MUST import the same module rather than declaring the options again
 (two declarations fail the machine build).
@@ -185,10 +184,10 @@ so the module system dedupes it). It declares the NEW options for real: `prometh
 empty, keys matching `^[a-z0-9-]+$`), `alertmanager.inhibitionSources` (list of string, each
 matching `^[a-z0-9-]{1,40}$`, default empty) and `runbookBaseUrl` (null or string, default null;
 null means the observability repo falls back to the loopback address of the runbook site). The
-EXISTING options (`alertRuleFiles`, `logSources`, `metricsTargets`) stay declared for real by the
+EXISTING options (`logSources`, `metricsTargets`) stay declared for real by the
 repo that owns the observability stack, so the shared module MUST NOT declare them. A second
 export, `darwinModules.alert-contract-option-stubs`, imports the first and adds narrow stubs of
-those existing options (`alertRuleFiles`, `logSources` and `metricsTargets` as untyped attribute
+those existing options (`logSources` and `metricsTargets` as untyped attribute
 sets, plus `enable` and `dashboardProviders`); a test that asserts the defaults of the typed
 `logSources` or `metricsTargets` submodules declares them itself instead of importing the stubs. The
 stubs are for standalone evaluation tests of sibling repos only, and a machine
@@ -551,10 +550,10 @@ Each arrow that crosses repos implies a relock of the consumer before the next s
   [per-app checklist](#per-app-port-checklist). Large rule sets MAY split by rule group.
 - Phase 3, after every Phase 2 item closes: update the triage skill (drop the Grafana backend,
   refresh docs, let research tooling read runbooks through the index), then clean up in an order
-  that breaks no repo. Consumer repos drop their `alertRuleFiles` registrations, files, baselines,
-  refId-wrapping and `logcli` test scripts; then the observability repo removes `alertRuleFiles`,
+  that breaks no repo. Consumer repos drop their Grafana rule-file registrations, files, baselines,
+  refId-wrapping and `logcli` test scripts; then the observability repo removes the Grafana rule-file option,
   the Grafana alerting provisioning and validator modes, the launchd-health reconciler and the
-  embedded-Alertmanager mute; then this repo drops the `alertRuleFiles` stub; then the connector
+  embedded-Alertmanager mute; then this repo drops the Grafana rule-file stub; then the connector
   repo removes the Grafana alert backend. Relock between steps.
 
 Order MUST be respected: no app is ported before the pilot has closed.

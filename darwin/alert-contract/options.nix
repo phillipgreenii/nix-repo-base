@@ -1,5 +1,5 @@
 # Shared alert-contract options (docs/alert-runbooks.md, "Rule contract"). Declares the NEW options
-# only; the existing alertRuleFiles, logSources and metricsTargets stay with the observability
+# only; the existing logSources and metricsTargets stay with the observability
 # stack (see stubs.nix for standalone evaluation). Exported as darwinModules.alert-contract-options
 # as a PATH so the module system dedupes it when several repos import it.
 { lib, ... }:

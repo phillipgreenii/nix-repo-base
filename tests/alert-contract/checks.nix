@@ -100,7 +100,6 @@ let
     stubs
     {
       config.phillipgreenii.observability = {
-        alertRuleFiles = [ ./good/alerting/good-delete.yaml ];
         enable = true;
         dashboardProviders.x = { };
         logSources.x = { };
@@ -384,7 +383,6 @@ in
   '';
   alert-contract-stubs-eval =
     assert stubsEval.config.phillipgreenii.observability.runbookBaseUrl == "http://runbooks.example";
-    assert builtins.length stubsEval.config.phillipgreenii.observability.alertRuleFiles == 1;
     assert stubsEval.config.phillipgreenii.observability.enable;
     assert stubsEval.config.phillipgreenii.observability.dashboardProviders ? x;
     assert twoPathsFails;

@@ -2963,10 +2963,6 @@
                           );
                           default = { };
                         };
-                        alertRuleFiles = pkgs.lib.mkOption {
-                          type = pkgs.lib.types.listOf pkgs.lib.types.path;
-                          default = [ ];
-                        };
                         prometheusRuleFiles = pkgs.lib.mkOption {
                           type = pkgs.lib.types.listOf pkgs.lib.types.path;
                           default = [ ];
@@ -2994,8 +2990,6 @@
                   throw "pg-go-mutate-tui darwin module registered the wrong metrics port"
                 else if (obs.metricsTargets.pg-go-mutate-tui.noLaunchdJobReason or "") == "" then
                   throw "pg-go-mutate-tui darwin module did not set metricsTargets.pg-go-mutate-tui.noLaunchdJobReason"
-                else if obs.alertRuleFiles != [ ] then
-                  throw "pg-go-mutate-tui darwin module registered a Grafana rule file in alertRuleFiles"
                 else if
                   obs.prometheusRuleFiles != [ ./modules/pg-go-mutate/pg-go-mutate-tui/alerting/rules.yaml ]
                 then

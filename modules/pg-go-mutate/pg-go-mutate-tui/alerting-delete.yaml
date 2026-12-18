@@ -1,4 +1,4 @@
-# Grafana deleteRules for the pg-go-mutate-tui alert rules. No longer registered in alertRuleFiles; it
+# Grafana deleteRules for the pg-go-mutate-tui alert rules. Not registered anywhere; it
 # stays only as the evidence the alert-contract C6 check reads (grafanaDeleteFiles).
 #
 # The rules now live as native Prometheus rules (alerting/rules.yaml), so Grafana must stop evaluating
