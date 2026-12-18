@@ -882,7 +882,7 @@ fix_invoke() {
         return 0
       fi
     fi
-    if ((!converge)); then
+    if ((! converge)); then
       return 0
     fi
     fix_hash_files "${FX_BATCH[@]}"
