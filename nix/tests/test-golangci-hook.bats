@@ -107,6 +107,24 @@ run_hook() {
   [ "$output" = "<unset>" ]
 }
 
+@test "two concurrent hook runs both finish without a 'parallel golangci-lint is running' failure" {
+  printf 'package moda\n\nfunc K() int { return 4 }\n' >"$repo/moda/k.go"
+  printf 'package modb\n\nfunc K() int { return 4 }\n' >"$repo/modb/k.go"
+  git -C "$repo" add -A
+  cd "$repo"
+  "$HOOK" moda/k.go >"$work/out1" 2>&1 &
+  p1=$!
+  "$HOOK" modb/k.go >"$work/out2" 2>&1 &
+  p2=$!
+  s1=0 s2=0
+  wait "$p1" || s1=$?
+  wait "$p2" || s2=$?
+  cat "$work/out1" "$work/out2"
+  [ "$s1" -eq 0 ]
+  [ "$s2" -eq 0 ]
+  ! grep -q "parallel golangci-lint is running" "$work/out1" "$work/out2"
+}
+
 @test "typechecks a touched module that imports cgo code (C compiler on the reset PATH)" {
   mkdir -p "$repo/modc"
   printf 'module example.com/modc\n\ngo 1.21\n' >"$repo/modc/go.mod"

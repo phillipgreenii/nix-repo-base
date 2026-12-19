@@ -8,7 +8,9 @@
 # Behaviour:
 #   - runs only in the Go modules (nearest go.mod above a staged file) that the
 #     hook's files touch;
-#   - `golangci-lint run --new-from-rev=<merge-base>` with the module's own
+#   - `golangci-lint run --allow-serial-runners --new-from-rev=<merge-base>` (the
+#     flag queues behind another golangci-lint holding the tool's lock instead of
+#     failing with "parallel golangci-lint is running") with the module's own
 #     .golangci.yml (found by golangci-lint's upward search), so only NEW
 #     findings block; pre-existing ones stay red in the module's checks.*-golangci
 #     derivation (that is not an exclude);
@@ -95,7 +97,7 @@ let
     while IFS= read -r m; do
       [ -n "$m" ] || continue
       echo "golangci-lint hook: $m (new findings since $base)" >&2
-      (cd "$top/$m" && golangci-lint run --new-from-rev="$base" ./...) || rc=1
+      (cd "$top/$m" && golangci-lint run --allow-serial-runners --new-from-rev="$base" ./...) || rc=1
     done <<<"$modules"
     exit "$rc"
   '';
