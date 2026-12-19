@@ -267,8 +267,10 @@ bundle exits 12. `explain` of an unknown stage exits 2.
   the classification of any hook exits 12. `--only check` fingerprints the working tree before and
   after and exits 10 (message `--only check changed the working tree`) if it differs, so a
   mislabeled hook is caught. A selector that matches no hook exits 0 without running prek.
-  The land's fixer step runs `pg-hooks run pre-land --only fix` and its verify step `--only check`.
-- `ff-merge-to-main` FF-1b runs this command. On exit 13 it records the notice line in the land
+  `--only` is available for a `post-rebase-fix` or `pre-merge-verify` entry that wants one half of
+  the stage; the repos' `.pg-git-lander.toml` files do not use it and run the whole stage, as
+  `pg-hooks run pre-land --base "$PG_GIT_LANDER_TARGET_TIP"`, as a `pre-merge-verify` entry.
+- `pg-git-lander land` runs this command as that `pre-merge-verify` entry. On exit 13 it records the notice line in the land
   outcome and continues. A not-enrolled clone exits 0, which the land records as a pass; the
   NOT-run line then appears only in the raw log; on exit 10 it stops the land. When `pg-hooks` is not on PATH (exit 127) a
   caller MUST report `pg-hooks not installed on this machine; ask the operator to run pn workspace
@@ -345,8 +347,9 @@ pre-land-eval [--no-ifd] <repo-path> <ref>
   failed set. No other exit code is produced. There is no `eval-inconclusive` outcome and no retry
   (operator ruling, 2026-10-23, `pg2-8uc2d`): a failure is a failure to fix before landing.
 - **Enablement is by the hook's presence.** The command runs whenever it is invoked and reads no
-  per-clone key. A repo enables it for landings by listing it as a `before_move` hook of
-  `pg-git-lander land` in its `.pg-git-lander.toml`. The old git config key
+  per-clone key. A repo enables it for landings by listing it as a `pre-merge-verify` hook
+  of `pg-git-lander land` (`[hooks.land]`) in its `.pg-git-lander.toml`. The former key
+  `before_move` is a configuration error that refuses every land. The old git config key
   `pgii-integrate-branch.preLandEval` is retired: it is neither read nor required, and a leftover
   value is ignored.
 - **Runtime and callers.** Expect 1 to 3 minutes for a small flake, longer for `nix-ziprecruiter`
