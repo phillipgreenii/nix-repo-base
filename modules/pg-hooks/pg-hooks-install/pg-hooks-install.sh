@@ -135,6 +135,12 @@ REL=""
 HERE=$(pwd -P)
 if [[ $HERE == "$TOP"/* ]]; then
   REL=${HERE#"$TOP"/}
+elif [[ $HERE == "$TOP" && ! -f $TOP/flake.nix ]]; then
+  # Run from the root with `nix run ./nix#...`: the flake still lives in the one
+  # subdirectory that has a flake.nix (same rule as pgh_flake_dir).
+  REL=$(pgh_flake_dir "$TOP")
+  REL=${REL#"$TOP"}
+  REL=${REL#/}
 fi
 # flake_in <checkout>: <checkout> joined with the flake subdirectory.
 flake_in() {

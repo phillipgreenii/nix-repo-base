@@ -301,6 +301,15 @@ EOF
   [ "$(cat "$SHARED/reinstall")" = "(cd $CANON/nix && nix run .#install-pre-commit-hooks)" ]
 }
 
+@test "install run from the root of a repo whose flake is in nix/ records a reinstall command that cds into nix" {
+  _mk_bundle
+  mkdir -p "$GFH_REPO/nix"
+  : >"$GFH_REPO/nix/flake.nix"
+  run --separate-stderr bash -c "cd '$GFH_REPO' && '$PGH_T_SUT' --bundle '$B'"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$SHARED/reinstall")" = "(cd $CANON/nix && nix run .#install-pre-commit-hooks)" ]
+}
+
 @test "subdirectory-flake install refused in a linked worktree names the canonical flake directory" {
   _mk_bundle
   _add_worktree a
