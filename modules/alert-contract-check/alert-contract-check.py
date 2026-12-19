@@ -22,6 +22,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections import Counter
+from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
 
 try:
@@ -936,7 +938,7 @@ def harness_expectation(rule, fixture_name, fixdir):
     """None when the harness result for one carried-over fixture equals its name's expectation."""
     kind = fixture_name.split(".")[1] if fixture_name.count(".") >= 2 else ""
     try:
-        problems = run_harness(rule["uid"], rule["expr"], fixdir, only=kind)
+        problems = run_harness(rule["uid"], rule["expr"], fixdir, only=kind, hold=rule.get("for"), step=rule.get("interval"))
     except HarnessError as err:
         return str(err)
     return problems[0][1] if problems else None
@@ -1027,11 +1029,92 @@ FIXTURES = {
 }
 
 
-def run_harness(uid, expr, fixdir, only=None):
-    """[(kind, detail)] for one Loki rule; kind is nopos, noneg or log. `only` limits to one fixture."""
+def parse_fixture_time(line):
+    """Epoch seconds of the RFC 3339 `time` field of one JSON fixture line."""
+    try:
+        text = str(json.loads(line)["time"])
+        return datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
+    except (ValueError, KeyError, TypeError) as err:
+        raise HarnessError(f"a timed fixture line has no parsable time field: {line[:80]}") from err
+
+
+def timed_sum_fires(pipeline, path, window, op, num, hold, step):
+    """True when `sum(count_over_time(P [window])) op num` held for `hold` seconds at consecutive
+    evaluations `step` seconds apart, over the timestamped fixture at `path`. The count at an
+    evaluation instant t is the selected lines with t - window < time <= t, which is how Loki cuts
+    a range; the rule fires once the condition has held from its first true instant for `hold`."""
+    with open(path, encoding="utf-8") as fh:
+        originals = [line.rstrip("\n") for line in fh if line.strip()]
+    times = [parse_fixture_time(line) for line in originals]
+    chosen = Counter(logcli_lines(pipeline, path))
+    events = []
+    for line, when in zip(originals, times):
+        if chosen[line] > 0:
+            chosen[line] -= 1
+            events.append(when)
+    if not times:
+        return False
+    t, end, since = min(times), max(times) + window + step, None
+    while t <= end:
+        count = sum(1 for e in events if t - window < e <= t)
+        if OPS[op](count, num):
+            since = t if since is None else since
+            if t - since >= hold:
+                return True
+        else:
+            since = None
+        t += step
+    return False
+
+
+def timed_variants(fixdir, uid):
+    """{suffix: path} of the `<uid>.positive-*` and `<uid>.negative-*` time-aware fixtures."""
+    out = {}
+    prefix = f"{uid}."
+    for name in sorted(os.listdir(fixdir)):
+        if name.startswith(prefix) and name.endswith(".jsonl"):
+            suffix = name[len(prefix) : -len(".jsonl")]
+            if suffix.startswith(("positive-", "negative-")) and suffix not in FIXTURES["ratio"]:
+                out[suffix] = os.path.join(fixdir, name)
+    return out
+
+
+def run_timed(uid, expr, fixdir, only, hold, step):
+    """Problems of the time-aware fixtures of a plain sum rule: positive-* must fire, negative-* stay quiet."""
+    match = re.fullmatch(
+        r"sum\(count_over_time\((.+) \[(" + WIN_RE + r")\]\)\)\s*" + OP_RE + r"\s*(-?[0-9.]+)", expr.strip()
+    )
+    out = []
+    for suffix, path in timed_variants(fixdir, uid).items():
+        if only not in (None, "", suffix):
+            continue
+        if not match:
+            out.append(("log", f"fixture {suffix} is time-aware but only a plain sum(count_over_time(...)) rule supports it"))
+            continue
+        pipeline, window, op, num = match.group(1), parse_duration(match.group(2)), match.group(3), float(match.group(4))
+        fires = timed_sum_fires(pipeline, path, window, op, num, parse_duration(hold) or 0.0, parse_duration(step) or 60.0)
+        want = suffix.startswith("positive-")
+        if fires != want:
+            what = "does not fire" if want else "fires"
+            out.append(("log", f"the {suffix} fixture {what}: {op} {num:g} over {match.group(2)} held for {hold or '0s'}"))
+    return out
+
+
+def run_harness(uid, expr, fixdir, only=None, hold=None, step=None):
+    """[(kind, detail)] for one Loki rule; kind is nopos, noneg or log. `only` limits to one fixture.
+    `hold` is the rule's `for` and `step` its group interval; they drive the time-aware fixtures
+    `<uid>.positive-*.jsonl` / `<uid>.negative-*.jsonl` of a plain sum rule, whose lines carry a
+    `time` field and are judged per evaluation window with `for` applied."""
     shape = parse_shape(expr)
     if shape is None:
         return [("log", f"the expression has no supported shape: {expr}")]
+    out = run_harness_counts(uid, shape, fixdir, only)
+    if shape[0] == "sum":
+        out += run_timed(uid, expr, fixdir, only, hold, step)
+    return out
+
+
+def run_harness_counts(uid, shape, fixdir, only):
     names = FIXTURES[shape[0]]
     out = []
     paths = {}
@@ -1110,7 +1193,7 @@ def run_harness(uid, expr, fixdir, only=None):
 
 
 def loki_uids(path):
-    return [(r["uid"], r["expr"]) for r in rules_of(path, "loki", None)]
+    return [(r["uid"], r["expr"], r["for"], r["interval"]) for r in rules_of(path, "loki", None)]
 
 
 def cmd_log_rules(args, fl):
@@ -1122,9 +1205,9 @@ def cmd_log_rules(args, fl):
     found = loki_uids(rules)
     if not found:
         fl.add("C8-LOG", rules, "no alerting rule found")
-    for uid, expr in found:
+    for uid, expr, hold, step in found:
         try:
-            problems = run_harness(uid, expr, fixdir)
+            problems = run_harness(uid, expr, fixdir, hold=hold, step=step)
         except HarnessError as err:
             problems = [("log", str(err))]
         for _, detail in problems:
@@ -1143,6 +1226,26 @@ SELF_CASES = [
             ("threshold above the positive fixture", {"expr": ("> 1", "> 5")}),
             ("filter no positive line carries", {"expr": ('level="error"', 'level="none"')}),
             ("filter widened so the negative fixture fires", {"expr": ('| level="error"', "")}),
+        ],
+    },
+    {
+        # Time-aware fixtures: a 5m window held for 10m. A sub-minute burst of six errors is over the
+        # threshold for only about five minutes, so it stays quiet; one error every 30s holds it.
+        "uid": "st-burst",
+        "expr": 'sum(count_over_time({service_name="svc"} | json | level="error" [5m])) > 4',
+        "for": "10m",
+        "files": {
+            "positive": '{"level":"error"}\n' * 6,
+            "negative": '{"level":"error"}\n',
+            "positive-sustained": "".join(
+                f'{{"time":"2026-10-24T10:{i // 2:02d}:{30 * (i % 2):02d}.000Z","level":"error"}}\n' for i in range(41)
+            ),
+            "negative-burst": "".join(f'{{"time":"2026-10-24T10:00:{8 * i:02d}.000Z","level":"error"}}\n' for i in range(6)),
+        },
+        "mutants": [
+            ("hold shortened below the burst", {"for": ("10m", "1m")}),
+            ("window longer than the hold", {"expr": ("[5m]", "[20m]")}),
+            ("threshold above the sustained rate", {"expr": ("> 4", "> 40")}),
         ],
     },
     {
@@ -1190,13 +1293,16 @@ SELF_CASES = [
 ]
 
 
-def write_case(root, uid, expr, files):
+def write_case(root, uid, expr, files, hold=None):
     os.makedirs(root, exist_ok=True)
     for suffix, text in files.items():
         with open(os.path.join(root, f"{uid}.{suffix}.jsonl"), "w", encoding="utf-8") as fh:
             fh.write(text)
     with open(os.path.join(root, "rules.yaml"), "w", encoding="utf-8") as fh:
-        yaml.safe_dump({"groups": [{"name": "g", "rules": [{"alert": uid, "expr": expr}]}]}, fh, width=10000)
+        rule = {"alert": uid, "expr": expr}
+        if hold:
+            rule["for"] = hold
+        yaml.safe_dump({"groups": [{"name": "g", "rules": [rule]}]}, fh, width=10000)
     return os.path.join(root, "rules.yaml")
 
 
@@ -1205,20 +1311,25 @@ def cmd_self_test(fl):
         for case in SELF_CASES:
             uid = case["uid"]
             problems = []
-            real = write_case(os.path.join(work, uid), uid, case["expr"], case["files"])
+            real = write_case(os.path.join(work, uid), uid, case["expr"], case["files"], case.get("for"))
             sub = Failures()
             cmd_log_rules([real, os.path.dirname(real)], sub)
             if sub.items:
                 fl.add("C8-LOG", uid, f"self-test: the real inputs fail: {sub.items[0][2]}")
             for index, (desc, change) in enumerate(case["mutants"]):
-                expr = case["expr"]
+                expr, hold = case["expr"], case.get("for")
                 if "expr" in change:
                     old, new = change["expr"]
                     expr = expr.replace(old, new)
                     if expr == case["expr"]:
                         problems.append(f"mutant {desc!r} did not change the expression")
                         continue
-                path = write_case(os.path.join(work, f"{uid}-m{index}"), uid, expr, case["files"])
+                if "for" in change:
+                    hold = hold.replace(*change["for"])
+                    if hold == case.get("for"):
+                        problems.append(f"mutant {desc!r} did not change the for duration")
+                        continue
+                path = write_case(os.path.join(work, f"{uid}-m{index}"), uid, expr, case["files"], hold)
                 sub = Failures()
                 cmd_log_rules([path, os.path.dirname(path)], sub)
                 if not sub.items:
@@ -1336,7 +1447,7 @@ def c8_loki(cfg, path, tdir, rules, fl):
         return
     def harness(rule):
         try:
-            return run_harness(rule["uid"], rule["expr"], fixdir)
+            return run_harness(rule["uid"], rule["expr"], fixdir, hold=rule.get("for"), step=rule.get("interval"))
         except HarnessError as err:
             return [("log", str(err))]
 

@@ -221,7 +221,13 @@ sample, and every collector restart resets its counters).
   fixture lines P selects, and compares with the threshold read from the folded `> N`, with
   per-shape variants for ratio, `unless`, `unwrap` and `absent_over_time`. C8 requires a firing and
   a not-firing fixture per log `rule_uid`; the static diff of C7 pins the selector, the window W,
-  `for` and labels, which the line-count harness cannot see. Whole-expression evaluation against a
+  `for` and labels, which the line-count harness cannot see. A plain `sum(count_over_time(...))`
+  rule whose window is shorter than its `for` MAY add time-aware fixtures
+  `<rule_uid>.positive-<name>.jsonl` (must fire) and `<rule_uid>.negative-<name>.jsonl` (must stay
+  quiet), for example a sub-minute burst; every line carries an RFC 3339 `time` field. The harness
+  evaluates the comparison at each group `interval` over the lines in `(t - window, t]` and applies
+  the rule's `for`: the rule fires only when the comparison holds for `for` from its first true
+  instant. The plain `positive`/`negative` fixtures keep the whole-file line count. Whole-expression evaluation against a
   throwaway Loki with pushed fixtures MAY exist as an opt-in check. Syntax is checked with
   `lokitool rules check` and `lokitool rules lint`.
 - History. The ruler remote-writes its alert state to Prometheus so log-rule episodes come from the
