@@ -22,14 +22,11 @@ const (
 )
 
 // optFixture scripts a live run's non-optimise calls plus the gate probes.
-func optFixture(t *testing.T, batt, load, df string) (Env, *exec.FakeRunner) {
+func optFixture(t *testing.T, batt, df string) (Env, *exec.FakeRunner) {
 	t.Helper()
 	env, f := deepcleanFixture(t, true)
 	if batt != "" {
 		f.AddResponse("pmset", []string{"-g", "batt"}, exec.Result{Stdout: []byte(batt)}, nil)
-	}
-	if load != "" {
-		f.AddResponse("sysctl", []string{"-n", "vm.loadavg"}, exec.Result{Stdout: []byte(load)}, nil)
 	}
 	if df != "" {
 		f.AddResponse("df", []string{"-k", "/nix"}, exec.Result{Stdout: []byte(df)}, nil)
@@ -58,7 +55,7 @@ func runDC(t *testing.T, env Env, f *exec.FakeRunner, o DeepCleanOptions) (strin
 }
 
 func TestDeepClean_DefaultDoesNotOptimise(t *testing.T) {
-	env, f := optFixture(t, "", "", "")
+	env, f := optFixture(t, "", "")
 	out, err := runDC(t, env, f, DeepCleanOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +71,7 @@ func TestDeepClean_DefaultDoesNotOptimise(t *testing.T) {
 }
 
 func TestDeepClean_OptimiseRunsNicedAfterGCWhenIdle(t *testing.T) {
-	env, f := optFixture(t, acBatt, "{ 0.50 1.00 2.00 }\n", dfRoomy)
+	env, f := optFixture(t, acBatt, dfRoomy)
 	if err := os.MkdirAll(filepath.Join(env.NixStoreDir, ".links"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -107,15 +104,13 @@ func TestDeepClean_OptimiseRunsNicedAfterGCWhenIdle(t *testing.T) {
 
 func TestDeepClean_OptimiseIdleGateSkips(t *testing.T) {
 	cases := []struct {
-		name, batt, load, df, want string
+		name, batt, df, want string
 	}{
-		{"battery", batteryBatt, "", "", "not on AC power"},
-		{"load above 4", acBatt, "{ 4.00 1 1 }", "", "load average"},
-		{"load far above", acBatt, "{ 103.40 90 80 }", "", "load average"},
+		{"battery", batteryBatt, "", "not on AC power"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			env, f := optFixture(t, c.batt, c.load, c.df)
+			env, f := optFixture(t, c.batt, c.df)
 			out, err := runDC(t, env, f, DeepCleanOptions{Optimise: true})
 			if !IsOptimiseSkipped(err) {
 				t.Fatalf("want skip error, got %v", err)
@@ -135,7 +130,7 @@ func TestDeepClean_OptimiseIdleGateSkips(t *testing.T) {
 
 func TestDeepClean_ForceOverridesIdleGate(t *testing.T) {
 	// No pmset/sysctl scripted: --force must not probe them.
-	env, f := optFixture(t, "", "", dfRoomy)
+	env, f := optFixture(t, "", dfRoomy)
 	out, err := runDC(t, env, f, DeepCleanOptions{Optimise: true, Force: true})
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
@@ -145,9 +140,28 @@ func TestDeepClean_ForceOverridesIdleGate(t *testing.T) {
 	}
 }
 
+// Host load never gates the step: on AC power with room on /nix it runs, and
+// it does not even read the load average (no sysctl is scripted, so a probe
+// would fail the fake).
+func TestDeepClean_OptimiseIgnoresHostLoad(t *testing.T) {
+	env, f := optFixture(t, acBatt, dfRoomy)
+	out, err := runDC(t, env, f, DeepCleanOptions{Optimise: true})
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if !optCalled(f) {
+		t.Error("optimise must run on AC power regardless of load")
+	}
+	for _, c := range f.Calls() {
+		if c.Name == "sysctl" {
+			t.Errorf("must not probe load: %s %v", c.Name, c.Args)
+		}
+	}
+}
+
 func TestDeepClean_FreeSpaceCheckRefuses(t *testing.T) {
 	for _, force := range []bool{false, true} {
-		env, f := optFixture(t, acBatt, "{ 0.1 0.1 0.1 }", dfTight)
+		env, f := optFixture(t, acBatt, dfTight)
 		out, err := runDC(t, env, f, DeepCleanOptions{Optimise: true, Force: force})
 		if !IsOptimiseSkipped(err) {
 			t.Fatalf("force=%v: want refusal, got %v", force, err)
@@ -159,7 +173,7 @@ func TestDeepClean_FreeSpaceCheckRefuses(t *testing.T) {
 }
 
 func TestDeepClean_FreeSpaceThresholdFromConfig(t *testing.T) {
-	env, f := optFixture(t, acBatt, "{ 0.1 0.1 0.1 }", dfTight) // 1 GiB free
+	env, f := optFixture(t, acBatt, dfTight) // 1 GiB free
 	writeStoreConfig(t, env, 14, 3, nil)
 	cfgPath := filepath.Join(env.configHome(), "pn", "store.toml")
 	b, _ := os.ReadFile(cfgPath)
@@ -177,7 +191,6 @@ func TestDeepClean_FreeSpaceThresholdFromConfig(t *testing.T) {
 func TestDeepClean_OptimiseFailureIsAnError(t *testing.T) {
 	env, f := deepcleanFixture(t, true)
 	f.AddResponse("pmset", []string{"-g", "batt"}, exec.Result{Stdout: []byte(acBatt)}, nil)
-	f.AddResponse("sysctl", []string{"-n", "vm.loadavg"}, exec.Result{Stdout: []byte("{ 0.1 0.1 0.1 }")}, nil)
 	f.AddResponse("df", []string{"-k", "/nix"}, exec.Result{Stdout: []byte(dfRoomy)}, nil)
 	env.NixStoreDir = t.TempDir()
 	name, args := optimiseArgv(runtime.GOOS)
@@ -207,27 +220,13 @@ func TestOptimiseArgv(t *testing.T) {
 	}
 }
 
-func TestParseLoadAvg(t *testing.T) {
-	for in, want := range map[string]float64{"{ 1.23 4 5 }": 1.23, "{ 103.40 1 1 }\n": 103.4, "0.5 1 1": 0.5} {
-		if got, ok := parseLoadAvg(in); !ok || got != want {
-			t.Errorf("%q: %v %v", in, got, ok)
-		}
-	}
-	if _, ok := parseLoadAvg("garbage"); ok {
-		t.Error("garbage must not parse")
-	}
-}
-
 // optimiseOnlyRunner returns a runner scripted for the optimise-only path.
-func optimiseOnlyRunner(t *testing.T, batt, load, df string) (Env, *exec.FakeRunner) {
+func optimiseOnlyRunner(t *testing.T, batt, df string) (Env, *exec.FakeRunner) {
 	t.Helper()
 	env := Env{Home: t.TempDir(), NixStoreDir: t.TempDir()}
 	f := exec.NewFakeRunner()
 	if batt != "" {
 		f.AddResponse("pmset", []string{"-g", "batt"}, exec.Result{Stdout: []byte(batt)}, nil)
-	}
-	if load != "" {
-		f.AddResponse("sysctl", []string{"-n", "vm.loadavg"}, exec.Result{Stdout: []byte(load)}, nil)
 	}
 	if df != "" {
 		f.AddResponse("df", []string{"-k", "/nix"}, exec.Result{Stdout: []byte(df)}, nil)
@@ -238,7 +237,7 @@ func optimiseOnlyRunner(t *testing.T, batt, load, df string) (Env, *exec.FakeRun
 }
 
 func TestOptimise_NeverInvokesSudoOrGC(t *testing.T) {
-	env, f := optimiseOnlyRunner(t, acBatt, "{ 0.1 0.1 0.1 }", dfRoomy)
+	env, f := optimiseOnlyRunner(t, acBatt, dfRoomy)
 	var out bytes.Buffer
 	if err := NewWithEnv(f, env).Optimise(context.Background(), &out, OptimiseOptions{}); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
@@ -254,7 +253,7 @@ func TestOptimise_NeverInvokesSudoOrGC(t *testing.T) {
 }
 
 func TestOptimise_IdleGateSkipIsSkippedError(t *testing.T) {
-	env, f := optimiseOnlyRunner(t, batteryBatt, "", "")
+	env, f := optimiseOnlyRunner(t, batteryBatt, "")
 	var out bytes.Buffer
 	err := NewWithEnv(f, env).Optimise(context.Background(), &out, OptimiseOptions{})
 	if !IsOptimiseSkipped(err) || optCalled(f) {
@@ -263,7 +262,7 @@ func TestOptimise_IdleGateSkipIsSkippedError(t *testing.T) {
 }
 
 func TestOptimise_FreeSpaceRefusalIsSkippedErrorEvenForced(t *testing.T) {
-	env, f := optimiseOnlyRunner(t, "", "", dfTight)
+	env, f := optimiseOnlyRunner(t, "", dfTight)
 	var out bytes.Buffer
 	err := NewWithEnv(f, env).Optimise(context.Background(), &out, OptimiseOptions{Force: true})
 	if !IsOptimiseSkipped(err) || optCalled(f) {
@@ -272,7 +271,7 @@ func TestOptimise_FreeSpaceRefusalIsSkippedErrorEvenForced(t *testing.T) {
 }
 
 func TestOptimise_ForceSkipsIdleProbes(t *testing.T) {
-	env, f := optimiseOnlyRunner(t, "", "", dfRoomy)
+	env, f := optimiseOnlyRunner(t, "", dfRoomy)
 	var out bytes.Buffer
 	if err := NewWithEnv(f, env).Optimise(context.Background(), &out, OptimiseOptions{Force: true}); err != nil {
 		t.Fatal(err)
@@ -288,7 +287,6 @@ func TestOptimise_FailureIsPlainError(t *testing.T) {
 	env := Env{Home: t.TempDir(), NixStoreDir: t.TempDir()}
 	f := exec.NewFakeRunner()
 	f.AddResponse("pmset", []string{"-g", "batt"}, exec.Result{Stdout: []byte(acBatt)}, nil)
-	f.AddResponse("sysctl", []string{"-n", "vm.loadavg"}, exec.Result{Stdout: []byte("{ 0.1 0.1 0.1 }")}, nil)
 	f.AddResponse("df", []string{"-k", "/nix"}, exec.Result{Stdout: []byte(dfRoomy)}, nil)
 	name, args := optimiseArgv(runtime.GOOS)
 	f.AddResponse(name, args, exec.Result{}, errors.New("boom"))
@@ -309,7 +307,6 @@ func TestDeepClean_DeniedSudoIsErrorAndSkipsOptimise(t *testing.T) {
 	scriptStoreSize(f, "/dev/disk1", "Volume Used Space: 9.0 GB (9663676416 Bytes)")
 	f.AddResponse("nix-store", []string{"--gc", "--print-roots"}, exec.Result{Stdout: []byte("")}, nil)
 	f.AddResponse("pmset", []string{"-g", "batt"}, exec.Result{Stdout: []byte(acBatt)}, nil)
-	f.AddResponse("sysctl", []string{"-n", "vm.loadavg"}, exec.Result{Stdout: []byte("{ 0.1 0.1 0.1 }")}, nil)
 	f.AddResponse("df", []string{"-k", "/nix"}, exec.Result{Stdout: []byte(dfRoomy)}, nil)
 	denied := &exec.CommandError{Name: "sudo", Args: []string{"nix-store", "--gc"}, Result: exec.Result{ExitCode: 1}}
 	f.AddResponse("sudo", []string{"nix-store", "--gc"}, exec.Result{ExitCode: 1}, denied)

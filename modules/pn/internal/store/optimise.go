@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -17,15 +16,11 @@ import (
 )
 
 // OptimiseSkippedExitCode is the process exit status when `deepclean
-// --optimise` skipped or refused the optimise step (host busy, on battery, or
+// --optimise` skipped or refused the optimise step (on battery, or
 // /nix too full). It is deliberately neither 0 (the step did not run) nor 1
 // (nothing failed), so a scheduler can tell "try again next week" from a real
 // failure. 75 is sysexits.h EX_TEMPFAIL.
 const OptimiseSkippedExitCode = 75
-
-// MaxIdleLoad is the 1-minute load average at or above which the optimise step
-// is skipped (unless forced).
-const MaxIdleLoad = 4.0
 
 // DefaultOptimiseMinFreeGB is the default free space /nix must have before the
 // optimise step starts (store.toml key optimise_min_free_gb overrides it).
@@ -60,22 +55,11 @@ func optimiseArgv(goos string, extra ...string) (name string, args []string) {
 	return "nice", args
 }
 
-var loadAvgRE = regexp.MustCompile(`^\{?\s*([0-9]+(?:\.[0-9]+)?)`)
-
-// parseLoadAvg extracts the 1-minute load from `sysctl -n vm.loadavg`
-// ("{ 1.23 4.56 7.89 }").
-func parseLoadAvg(s string) (float64, bool) {
-	m := loadAvgRE.FindStringSubmatch(strings.TrimSpace(s))
-	if m == nil {
-		return 0, false
-	}
-	v, err := strconv.ParseFloat(m[1], 64)
-	return v, err == nil
-}
-
-// idleGate returns "" when the host looks idle (on AC power and 1-minute load
-// below MaxIdleLoad), else the reason it does not. A signal that cannot be
-// read counts as not idle: a batch job should not start on a guess.
+// idleGate returns "" when the host is on AC power, else the reason it is
+// not. The step is niced and runs in the background QoS class, so host load
+// does not gate it (operator ruling, Phillip, 2026-12-21: it runs on a Sunday
+// when nobody is at the machine, so a long run is fine). A signal that cannot
+// be read counts as not on AC: a batch job should not start on a guess.
 func (s *Store) idleGate(ctx context.Context) string {
 	res, err := s.runner.Run(ctx, "pmset", []string{"-g", "batt"}, exec.RunOptions{})
 	switch {
@@ -83,17 +67,6 @@ func (s *Store) idleGate(ctx context.Context) string {
 		return "cannot determine power source (pmset -g batt failed)"
 	case !strings.Contains(string(res.Stdout), "AC Power"):
 		return "not on AC power"
-	}
-	res, err = s.runner.Run(ctx, "sysctl", []string{"-n", "vm.loadavg"}, exec.RunOptions{})
-	if err != nil {
-		return "cannot determine load average (sysctl -n vm.loadavg failed)"
-	}
-	load, ok := parseLoadAvg(string(res.Stdout))
-	if !ok {
-		return fmt.Sprintf("cannot parse load average %q", strings.TrimSpace(string(res.Stdout)))
-	}
-	if load >= MaxIdleLoad {
-		return fmt.Sprintf("1-minute load average %.2f is not below %.0f", load, MaxIdleLoad)
 	}
 	return ""
 }
@@ -189,7 +162,7 @@ func (s *Store) optimiseStep(ctx context.Context, out io.Writer, cfg Config, for
 
 // OptimiseOptions configures Optimise.
 type OptimiseOptions struct {
-	// Force skips the idle gate (AC power, load below MaxIdleLoad). The
+	// Force skips the idle gate (AC power). The
 	// free-space prerequisite is never skipped.
 	Force bool
 }

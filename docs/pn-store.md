@@ -117,7 +117,7 @@ pn store deepclean [--dry-run] [--keep-since <Nd|Nw>] [--keep <N>] [--optimise [
 | `--dry-run`             | off                 | Show what would be cleaned; perform no deletes and no GC.                              |
 | `--keep-since <Nd\|Nw>` | config `keep_days`  | Time retention. `<N>d` days or `<N>w` weeks (×7). `0d` disables time protection.       |
 | `--keep <N>`            | config `keep_count` | Count retention. `0` disables count protection. The current generation is always kept. |
-| `--optimise`            | off                 | After the GC, run `nix store optimise` (idle-gated, niced; see below).                 |
+| `--optimise`            | off                 | After the GC, run `nix store optimise` (AC-power-gated, niced; see below).             |
 | `--force`               | off                 | With `--optimise`: skip the idle gate. The free-space check still applies.             |
 
 It processes these sections, in order, pruning per the retention rule above:
@@ -167,7 +167,7 @@ it ran for over 3.5 hours under host load. It is therefore **off by default**; a
 optimises paths about to be deleted), subject to these rules:
 
 - **Idle gate** — skipped, with a message and exit status `75` (not a failure), unless the machine
-  is on AC power (`pmset -g batt`) and the 1-minute load average (`sysctl -n vm.loadavg`) is below 4. A signal that cannot be read counts as not idle. `--force` skips this gate.
+  is on AC power (`pmset -g batt`). Host load is not checked: the step is niced and runs in the background QoS class, and the scheduled run is on a Sunday when nobody is at the machine, so a long run is acceptable (operator ruling, Phillip, 2026-12-21). A power source that cannot be read counts as not on AC. `--force` skips this gate.
 - **Free-space check** — refused, with a message and exit status `75`, when `/nix` has less than
   `optimise_min_free_gb` GiB free (default 10; a `store.toml` key). `--force` does not skip it: a
   full volume makes GC and optimise slow and risky.

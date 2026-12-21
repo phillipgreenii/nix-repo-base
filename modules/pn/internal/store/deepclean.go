@@ -29,7 +29,7 @@ type DeepCleanOptions struct {
 	// Optimise runs the `nix store optimise` step after the GC. Default off:
 	// the step is not incremental and can take hours on a large store.
 	Optimise bool
-	// Force skips the idle gate (AC power, load below MaxIdleLoad) of the
+	// Force skips the idle gate (AC power) of the
 	// optimise step. The free-space prerequisite is never skipped.
 	Force bool
 }
