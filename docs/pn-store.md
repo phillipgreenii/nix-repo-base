@@ -18,7 +18,7 @@
 | `flox`                 | `bool`       | `false` | Enable the Flox sections of `deepclean` (`audit` has none, so it has no effect there). Off: no Flox discovery runs; leftover Flox state on disk is neither pruned nor reported. |
 | `keep_days`            | `int`        | `14`    | Time-based retention: generations newer than this are protected from pruning.                                                                                                   |
 | `keep_count`           | `int`        | `3`     | Count-based retention: the N most recent generations are protected from pruning.                                                                                                |
-| `optimise_min_free_gb` | `int`        | `10`    | Free GiB `/nix` must have before `deepclean --optimise` starts its optimise step (`deepclean` only).                                                                            |
+| `optimise_min_free_gb` | `int`        | `1`     | Free GiB `/nix` must have before `deepclean --optimise` starts its optimise step (`deepclean` only).                                                                            |
 | `post_gc_clear_dirs`   | `[string]`   | `[]`    | Directories removed (`rm -rf`) right after the GC (`deepclean` only). `~/` expands to `$HOME`; otherwise absolute. A missing dir is skipped.                                    |
 | `post_gc_commands`     | `[[string]]` | `[]`    | Argv-form commands run, in order, after the GC and after `post_gc_clear_dirs`.                                                                                                  |
 
@@ -169,8 +169,11 @@ optimises paths about to be deleted), subject to these rules:
 - **Idle gate** — skipped, with a message and exit status `75` (not a failure), unless the machine
   is on AC power (`pmset -g batt`). Host load is not checked: the step is niced and runs in the background QoS class, and the scheduled run is on a Sunday when nobody is at the machine, so a long run is acceptable (operator ruling, Phillip, 2026-12-21). A power source that cannot be read counts as not on AC. `--force` skips this gate.
 - **Free-space check** — refused, with a message and exit status `75`, when `/nix` has less than
-  `optimise_min_free_gb` GiB free (default 10; a `store.toml` key). `--force` does not skip it: a
-  full volume makes GC and optimise slow and risky.
+  `optimise_min_free_gb` GiB free (default 1; a `store.toml` key). `--force` does not skip it: a
+  full volume makes GC and optimise slow and risky. The step only hard-links files, so it needs
+  room for new `.links` entries, not for copies, and it shrinks the store in the end; the 1 GiB
+  floor guards against a truly full disk, not against growth (operator ruling, Phillip,
+  2026-12-21: lowered from 10 GiB after two Sunday runs skipped at 8.7 GiB free).
 - **Priority** — runs as `nice -n 10 taskpolicy -b nix store optimise` (`taskpolicy` on macOS
   only): background QoS suits a long batch job nobody waits on.
 - **Progress** — prints the start time, elapsed time and `.links` entry count at the start and at

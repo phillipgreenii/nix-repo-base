@@ -16,9 +16,9 @@ import (
 const (
 	acBatt      = "Now drawing from 'AC Power'\n"
 	batteryBatt = "Now drawing from 'Battery Power'\n"
-	// 100 GiB and 1 GiB available, in 1K blocks (column 4 of df -k).
+	// 100 GiB and 0.5 GiB available, in 1K blocks (column 4 of df -k).
 	dfRoomy = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/disk3s7 500000000 1000 104857600 1% /nix\n"
-	dfTight = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/disk3s7 500000000 1000 1048576 99% /nix\n"
+	dfTight = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/disk3s7 500000000 1000 524288 99% /nix\n"
 )
 
 // optFixture scripts a live run's non-optimise calls plus the gate probes.
@@ -166,25 +166,25 @@ func TestDeepClean_FreeSpaceCheckRefuses(t *testing.T) {
 		if !IsOptimiseSkipped(err) {
 			t.Fatalf("force=%v: want refusal, got %v", force, err)
 		}
-		if optCalled(f) || !strings.Contains(out, "less than the required 10 GiB") {
+		if optCalled(f) || !strings.Contains(out, "less than the required 1 GiB") {
 			t.Errorf("force=%v: must refuse with reason:\n%s", force, out)
 		}
 	}
 }
 
 func TestDeepClean_FreeSpaceThresholdFromConfig(t *testing.T) {
-	env, f := optFixture(t, acBatt, dfTight) // 1 GiB free
+	env, f := optFixture(t, acBatt, dfTight) // 0.5 GiB free, under the 1 GiB default
 	writeStoreConfig(t, env, 14, 3, nil)
 	cfgPath := filepath.Join(env.configHome(), "pn", "store.toml")
 	b, _ := os.ReadFile(cfgPath)
-	if err := os.WriteFile(cfgPath, append(b, []byte("optimise_min_free_gb = 1\n")...), 0o644); err != nil {
+	if err := os.WriteFile(cfgPath, append(b, []byte("optimise_min_free_gb = 0\n")...), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := runDC(t, env, f, DeepCleanOptions{Optimise: true}); err != nil {
 		t.Fatal(err)
 	}
 	if !optCalled(f) {
-		t.Error("1 GiB free must pass a 1 GiB minimum")
+		t.Error("0.5 GiB free must pass a 0 GiB minimum set in store.toml")
 	}
 }
 

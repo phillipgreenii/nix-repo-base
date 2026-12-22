@@ -24,7 +24,7 @@ const OptimiseSkippedExitCode = 75
 
 // DefaultOptimiseMinFreeGB is the default free space /nix must have before the
 // optimise step starts (store.toml key optimise_min_free_gb overrides it).
-const DefaultOptimiseMinFreeGB = 10
+const DefaultOptimiseMinFreeGB = 1
 
 // nixVolume is the mount point whose free space the prerequisite check reads.
 const nixVolume = "/nix"
