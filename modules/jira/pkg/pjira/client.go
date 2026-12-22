@@ -547,6 +547,40 @@ func (c *Client) DeleteLink(ctx context.Context, id string) (*DeleteLinkResult, 
 	return &DeleteLinkResult{ID: id, Deleted: true}, nil
 }
 
+// LinkTypes lists the issue link types the instance declares, via
+// GET /rest/api/3/issueLinkType, sorted by name. A tenant's link types are its
+// own (beyond Jira's defaults, an admin can add, rename and delete them), so a
+// caller that writes links by type name reads this list instead of assuming one.
+func (c *Client) LinkTypes(ctx context.Context) (*LinkTypesResult, error) {
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/rest/api/3/issueLinkType", nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.do(httpReq)
+	if err != nil {
+		return nil, fmt.Errorf("pjira: link types: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusUnauthorized {
+		return nil, fmt.Errorf("pjira: link types: unauthenticated")
+	}
+	if resp.StatusCode/100 != 2 {
+		return nil, fmt.Errorf("pjira: link types: status %s%s", resp.Status, decodeJiraError(resp.Body))
+	}
+	var raw struct {
+		IssueLinkTypes []LinkType `json:"issueLinkTypes"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		return nil, fmt.Errorf("pjira: decode link types: %w", err)
+	}
+	items := raw.IssueLinkTypes
+	if items == nil {
+		items = []LinkType{}
+	}
+	sort.SliceStable(items, func(i, j int) bool { return items[i].Name < items[j].Name })
+	return &LinkTypesResult{Items: items}, nil
+}
+
 // rawTransition is one available transition from
 // GET /rest/api/3/issue/{key}/transitions -- the id to POST back, plus the
 // destination status name (`to.name`) that Transition matches its `to`

@@ -302,6 +302,28 @@ func newLinkDeleteCmd() *cobra.Command {
 	}
 }
 
+func newLinkTypesCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "link-types",
+		Short: "List the instance's issue link types; writes {items:[{id,name,inward,outward}]} JSON sorted by name",
+		Long: "List every issue link type the Jira instance declares. `name` is the TYPE that " +
+			"link-create and create --link take and that `pjira issue` reports in links[].type; " +
+			"inward and outward are the type's own wording for each side.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, _, err := newClient(cmd)
+			if err != nil {
+				return err
+			}
+			res, err := c.LinkTypes(cmd.Context())
+			if err != nil {
+				return err
+			}
+			return writeJSON(cmd, res)
+		},
+	}
+}
+
 func newTransitionCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "transition <KEY> <TO>",
@@ -384,12 +406,12 @@ func newAuthStatusCmd() *cobra.Command {
 func NewRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "pjira",
-		Short:         "Generic Atlassian Jira access tool (issue / search / auth-status)",
+		Short:         "Generic Atlassian Jira access tool (issues, search, comments, transitions, links, auth-status)",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
 	root.PersistentFlags().String("config", "", "path to config TOML (default: $XDG_CONFIG_HOME/pjira/config.toml)")
-	root.AddCommand(newIssueCmd(), newSearchCmd(), newAuthStatusCmd(), newCreateCmd(), newTransitionCmd(), newCommentCmd(), newLinkCreateCmd(), newLinkDeleteCmd())
+	root.AddCommand(newIssueCmd(), newSearchCmd(), newAuthStatusCmd(), newCreateCmd(), newTransitionCmd(), newCommentCmd(), newLinkCreateCmd(), newLinkDeleteCmd(), newLinkTypesCmd())
 	return root
 }
 

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -472,6 +473,7 @@ func subcommands() []subcommand {
 		{"comment", []string{"comment", "ENG-1", "hi"}},
 		{"link-create", []string{"link-create", "ENG-1", "Blocks", "outward", "ENG-2"}},
 		{"link-delete", []string{"link-delete", "10001"}},
+		{"link-types", []string{"link-types"}},
 	}
 }
 
@@ -557,6 +559,7 @@ func TestCLI_TenantErrorPropagates(t *testing.T) {
 		{"comment", []string{"comment", "ENG-1", "hi"}},
 		{"link-create", []string{"link-create", "ENG-1", "Blocks", "outward", "ENG-2"}},
 		{"link-delete", []string{"link-delete", "10001"}},
+		{"link-types", []string{"link-types"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -819,6 +822,43 @@ func TestCLI_LinkCreateAndDelete(t *testing.T) {
 	}
 	if _, err := runCLI(t, srv.URL, "link-create", "ENG-1", "Blocks", "outward"); err == nil {
 		t.Error("link-create with missing arg must fail")
+	}
+}
+
+// TestCLI_LinkTypes pins the command end to end: one GET, the documented
+// {items:[{id,name,inward,outward}]} envelope sorted by name, and no positional
+// arguments accepted.
+func TestCLI_LinkTypes(t *testing.T) {
+	var seen []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Method+" "+r.URL.Path)
+		_, _ = w.Write([]byte(`{"issueLinkTypes":[
+			{"id":"2","name":"Relates","inward":"relates to","outward":"relates to"},
+			{"id":"1","name":"Blocks","inward":"is blocked by","outward":"blocks"}]}`))
+	}))
+	defer srv.Close()
+	out, err := runCLI(t, srv.URL, "link-types")
+	if err != nil {
+		t.Fatalf("link-types: %v\n%s", err, out)
+	}
+	var got struct {
+		Items []map[string]string `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, out)
+	}
+	want := []map[string]string{
+		{"id": "1", "name": "Blocks", "inward": "is blocked by", "outward": "blocks"},
+		{"id": "2", "name": "Relates", "inward": "relates to", "outward": "relates to"},
+	}
+	if !reflect.DeepEqual(got.Items, want) {
+		t.Errorf("items = %v, want %v", got.Items, want)
+	}
+	if !slices.Equal(seen, []string{"GET /rest/api/3/issueLinkType"}) {
+		t.Errorf("requests = %v", seen)
+	}
+	if _, err := runCLI(t, srv.URL, "link-types", "extra"); err == nil {
+		t.Error("link-types takes no arguments")
 	}
 }
 

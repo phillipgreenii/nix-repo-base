@@ -22,6 +22,10 @@ specifics are injected as configuration at the edge.
 - `pjira link-create <KEY> <TYPE> <inward|outward> <OTHER-KEY>` — link two issues; writes
   `{key,type,direction,other}`.
 - `pjira link-delete <LINK-ID>` — delete a link by its id (`links[].id`); writes `{id,deleted}`.
+- `pjira link-types` — list the instance's issue link types; writes
+  `{items:[{id,name,inward,outward}]}` sorted by name. See "Issue links".
+- `pjira transition <KEY> <TO>` — move an issue to the workflow state named `TO`; writes `{key,to}`.
+- `pjira comment <KEY> <BODY>` — add a plain-text comment (ADF-encoded); writes `{key,id}`.
 
 ### Issue JSON
 
@@ -62,6 +66,12 @@ as one typed edge in a `links` array (omitted when the issue has none):
   (Jira's `POST /rest/api/3/issueLink` answers 201 with no body); read the issue to get it.
 - `link-create A Blocks outward B` makes A block B; `link-create B Blocks inward A` is the
   same edge. An unknown link type is Jira's own error, surfaced in the message.
+- `pjira link-types` lists the link types the instance declares (`GET /rest/api/3/issueLinkType`):
+  each `name` is a valid `TYPE` for `link-create` and `--link`, and is what `links[].type` reports.
+  Jira's defaults (`Blocks`, `Cloners`, `Duplicate`, `Relates`) can be renamed or removed and an
+  admin can add more, so a consumer that writes links by type name reads this list rather than
+  assuming one. A 401 reads `unauthenticated`; an instance with linking disabled answers Jira's own
+  error (with its message).
 
 Design: create-time links are a repeatable `--link TYPE:DIRECTION:OTHER-KEY` on
 `pjira create`, executed as follow-up `issueLink` POSTs after the issue exists (parsed

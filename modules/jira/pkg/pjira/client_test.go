@@ -1187,6 +1187,86 @@ func TestDeleteLink(t *testing.T) {
 	}
 }
 
+// TestLinkTypes pins the request (GET /rest/api/3/issueLinkType), the mapping of
+// Jira's issueLinkTypes envelope, and the sort by name, including a tenant type
+// whose name has a slash.
+func TestLinkTypes(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/rest/api/3/issueLinkType" {
+			t.Errorf("request = %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_, _ = w.Write([]byte(`{"issueLinkTypes":[
+			{"id":"10000","name":"Relates","inward":"relates to","outward":"relates to","self":"x"},
+			{"id":"10001","name":"Blocks","inward":"is blocked by","outward":"blocks","self":"x"},
+			{"id":"10200","name":"Problem/Incident","inward":"is caused by","outward":"causes","self":"x"}]}`))
+	}))
+	defer srv.Close()
+	got, err := testClient(srv).LinkTypes(context.Background())
+	if err != nil {
+		t.Fatalf("LinkTypes: %v", err)
+	}
+	want := []LinkType{
+		{ID: "10001", Name: "Blocks", Inward: "is blocked by", Outward: "blocks"},
+		{ID: "10200", Name: "Problem/Incident", Inward: "is caused by", Outward: "causes"},
+		{ID: "10000", Name: "Relates", Inward: "relates to", Outward: "relates to"},
+	}
+	if !reflect.DeepEqual(got.Items, want) {
+		t.Errorf("items = %+v, want %+v", got.Items, want)
+	}
+}
+
+// TestLinkTypes_emptyIsAnEmptyList pins that an instance with no link types
+// answers an empty (not null) items list.
+func TestLinkTypes_emptyIsAnEmptyList(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"issueLinkTypes":[]}`))
+	}))
+	defer srv.Close()
+	got, err := testClient(srv).LinkTypes(context.Background())
+	if err != nil {
+		t.Fatalf("LinkTypes: %v", err)
+	}
+	if got.Items == nil || len(got.Items) != 0 {
+		t.Errorf("items = %#v, want an empty non-nil list", got.Items)
+	}
+	b, _ := json.Marshal(got)
+	if string(b) != `{"items":[]}` {
+		t.Errorf("json = %s", b)
+	}
+}
+
+// TestLinkTypes_errors pins the failure classes: 401 reads unauthenticated (the
+// word callers classify on), any other non-2xx carries the status and Jira's
+// own error message, and a body that is not JSON is a decode error.
+func TestLinkTypes_errors(t *testing.T) {
+	cases := []struct {
+		name   string
+		status int
+		body   string
+		want   string
+	}{
+		{"unauthenticated", http.StatusUnauthorized, "", "unauthenticated"},
+		{"not found (linking disabled)", http.StatusNotFound, `{"errorMessages":["Issue linking is disabled."]}`, "Issue linking is disabled."},
+		{"server error", http.StatusInternalServerError, "", "status 500"},
+		{"bad body", http.StatusOK, "not json", "decode link types"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(c.status)
+				_, _ = w.Write([]byte(c.body))
+			}))
+			defer srv.Close()
+			_, err := testClient(srv).LinkTypes(context.Background())
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("err = %v, want it to contain %q", err, c.want)
+			}
+		})
+	}
+}
+
 // TestCreateIssue_createTimeLinks pins that links are POSTed after the issue
 // exists, with the new key, and that a failing link reports the created key.
 func TestCreateIssue_createTimeLinks(t *testing.T) {

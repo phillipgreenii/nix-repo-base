@@ -118,6 +118,22 @@ type LinkResult struct {
 	Other     string `json:"other"`
 }
 
+// LinkType is one issue link type the Jira instance declares: its id, its name
+// (the raw TYPE that link-create, create --link and IssueLink.Type use), and its
+// own wording for each side.
+type LinkType struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Inward  string `json:"inward"`
+	Outward string `json:"outward"`
+}
+
+// LinkTypesResult is the result of Client.LinkTypes: every link type the
+// instance declares, sorted by name.
+type LinkTypesResult struct {
+	Items []LinkType `json:"items"`
+}
+
 // DeleteLinkResult is the result of Client.DeleteLink.
 type DeleteLinkResult struct {
 	ID      string `json:"id"`
