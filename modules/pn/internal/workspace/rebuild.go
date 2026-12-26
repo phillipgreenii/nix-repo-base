@@ -319,6 +319,7 @@ func (ws *Workspace) rebuild(ctx context.Context, out io.Writer, v rebuildVerb, 
 	if err != nil {
 		return err
 	}
+	overrideArgs := append(overrideInputArgs(resolvedOverrides), ws.terminalRevisionArgs(ctx, out, terminalRepoDir, terminalNixDir)...)
 	plan := &rebuildPlan{
 		vars:              vars,
 		opts:              opts,
@@ -326,7 +327,7 @@ func (ws *Workspace) rebuild(ctx context.Context, out io.Writer, v rebuildVerb, 
 		terminalRepoDir:   terminalRepoDir,
 		terminalNixDir:    terminalNixDir,
 		resolvedOverrides: resolvedOverrides,
-		overrideArgs:      overrideInputArgs(resolvedOverrides),
+		overrideArgs:      overrideArgs,
 		cmdArgs:           cmdArgs,
 		begin:             begin,
 	}

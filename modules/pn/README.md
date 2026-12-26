@@ -153,6 +153,31 @@ it), the dry-run exit, tool resolution (below), the workspace trust gate, the si
 daemon health check (`nix eval --expr true`). A parity contract test
 (`rebuild_parity_test.go`) records the prelude step names for both verbs and fails if they diverge.
 
+### The terminal's own commit: `pn-terminal-revision`
+
+Sibling `--override-input` flags change the terminal flake's effective lock, and when they do nix
+drops `self.rev` of a clean terminal repo (`lastModified` and `narHash` survive; a dirty tree keeps
+`dirtyRev`). A terminal that bakes its own commit into the system (for example
+`system.configurationRevision`) would then report `unknown` after a pn apply.
+
+The contract: if, and only if, the terminal's `flake.lock` has a root input named
+`pn-terminal-revision`, `build` and `apply` (and their dry-run output) append one more flag after the
+sibling overrides:
+
+```text
+--override-input pn-terminal-revision git+file://<terminalRepoDir>?rev=<HEAD of terminalRepoDir>
+```
+
+`terminalRepoDir` is the terminal repo directory the verb builds (a worktree or workforest member
+when `OverridePaths` names one), and `HEAD` is that directory's, not the canonical clone's. The
+terminal declares the input as a stub (`url = "path:./pn-terminal-revision"; flake = false;`) and
+reads `self.rev or self.dirtyRev or inputs.pn-terminal-revision.rev or "unknown"`. When the input is
+not declared pn adds nothing (nix would only warn about an unmatched override, and `pg-nix-log-wrapped`
+turns that warning into a failure). If `flake.lock` is unreadable or `git rev-parse HEAD` fails, pn
+skips the flag, prints one warning and builds anyway. The pin is not a sibling repo, so it is not in
+the set apply records as "repos this apply overrode". `pn workspace nix` and `flake-check` do not
+add it. Real-nix coverage: `cmd/pn/terminal_revision_realnix_test.go` (`realnix` build tag).
+
 After the prelude the verbs differ, deliberately:
 
 - **build** prints one read-only line, then builds. It evaluates apply's skip gate without writing
