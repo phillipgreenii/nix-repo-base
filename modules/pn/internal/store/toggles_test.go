@@ -317,7 +317,7 @@ func auditFixture(t *testing.T) (Env, *exec.FakeRunner) {
 	noSymlinkResolution(t)
 	f := exec.NewFakeRunner()
 	scriptStoreSize(f, "/dev/disk9", "Volume Used Space: 10.0 GB (10737418240 Bytes)")
-	return Env{Home: t.TempDir()}, f
+	return Env{Home: t.TempDir(), TMPDIR: t.TempDir()}, f
 }
 
 func TestAudit_DevboxOffGolden(t *testing.T) {

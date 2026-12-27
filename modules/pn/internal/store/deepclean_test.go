@@ -46,7 +46,9 @@ func deepcleanFixture(t *testing.T, live bool) (Env, *exec.FakeRunner) {
 			exec.Result{Stdout: []byte("")}, nil)
 	}
 
-	return Env{Home: home}, f
+	// TMPDIR is a private empty dir: DeepClean walks it for nh temp roots, and an
+	// unset TMPDIR would walk the real /tmp (huge on a shared host, seconds per test).
+	return Env{Home: home, TMPDIR: t.TempDir()}, f
 }
 
 // writeStoreConfig writes a store.toml with the given keep_days / keep_count /
@@ -651,7 +653,7 @@ func TestDeepClean_RuntimeRootsAfterGC(t *testing.T) {
 	f.AddResponse("nix", []string{"path-info", "-S", lsofPath},
 		exec.Result{Stdout: []byte(lsofPath + " 1048576\n")}, nil)
 
-	env := Env{Home: home}
+	env := Env{Home: home, TMPDIR: t.TempDir()}
 	var buf, errBuf bytes.Buffer
 	s := NewWithEnv(f, env)
 	if err := s.DeepClean(context.Background(), &buf, &errBuf, DeepCleanOptions{
@@ -752,7 +754,7 @@ func TestDeepClean_GoldenLiveSummary(t *testing.T) {
 		}
 
 		home := t.TempDir()
-		env := Env{Home: home}
+		env := Env{Home: home, TMPDIR: t.TempDir()}
 		writeStoreConfigToggles(t, env, tools, tools)
 		var buf, errBuf bytes.Buffer
 		s := NewWithEnv(f, env)
