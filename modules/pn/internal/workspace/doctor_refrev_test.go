@@ -25,7 +25,7 @@ func TestResolveRefRevs_PrimaryUsesRemote(t *testing.T) {
 	bare := setupLocalBareRemote(t, dir)
 	want := headRev(t, dir)
 	ws := newWS(t, root, map[string]RepoConfig{"repo-a": {URL: bare, Branch: "main"}})
-	refRev, skipped := ws.resolveRefRevs(context.Background(), "primary", false)
+	refRev, skipped, _ := ws.resolveRefRevs(context.Background(), "primary", false)
 	if skipped["repo-a"] {
 		t.Fatal("repo-a unexpectedly skipped")
 	}
@@ -50,7 +50,7 @@ func TestResolveRefRevs_GithubShorthandResolves(t *testing.T) {
 		root: root, runner: fr,
 		config: &WorkspaceConfig{Repos: map[string]RepoConfig{"repo-a": {URL: "github:o/r", Branch: "main"}}},
 	}
-	refRev, skipped := ws.resolveRefRevs(context.Background(), "primary", false)
+	refRev, skipped, _ := ws.resolveRefRevs(context.Background(), "primary", false)
 	if skipped["repo-a"] {
 		t.Fatal("repo-a unexpectedly skipped for a resolvable github: shorthand URL")
 	}
@@ -64,7 +64,7 @@ func TestResolveRefRevs_OfflineSkips(t *testing.T) {
 	root := t.TempDir()
 	initRealRepo(t, filepath.Join(root, "repo-a"))
 	ws := newWS(t, root, map[string]RepoConfig{"repo-a": {URL: "git@x:o/r.git", Branch: "main"}})
-	_, skipped := ws.resolveRefRevs(context.Background(), "primary", true)
+	_, skipped, _ := ws.resolveRefRevs(context.Background(), "primary", true)
 	if !skipped["repo-a"] {
 		t.Fatal("offline: repo-a should be skipped")
 	}
@@ -77,7 +77,7 @@ func TestResolveRefRevs_WorktreeUsesLocalHead(t *testing.T) {
 	initRealRepo(t, dir)
 	want := headRev(t, dir)
 	ws := newWS(t, root, map[string]RepoConfig{"repo-a": {URL: "u", Branch: "main"}})
-	refRev, skipped := ws.resolveRefRevs(context.Background(), "worktree", false)
+	refRev, skipped, _ := ws.resolveRefRevs(context.Background(), "worktree", false)
 	if skipped["repo-a"] || refRev["repo-a"] != want {
 		t.Fatalf("worktree refRev: want %s got %s (skipped=%v)", want, refRev["repo-a"], skipped["repo-a"])
 	}

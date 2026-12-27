@@ -124,7 +124,8 @@ type doctorEnv struct {
 	offline  bool
 	refRev   map[string]string
 	skipped  map[string]bool
-	lock     *Lock // effective lock (derived if the disk lock is stale)
+	skipMsg  map[string]string // per-repo Skipped message for branch-synced; absent = plain "remote comparison skipped"
+	lock     *Lock             // effective lock (derived if the disk lock is stale)
 
 	telemetry *telemetrycfg.Resolution      // resolved telemetry config; nil = not provided
 	spool     *telemetrycfg.SpoolResolution // spool-mode resolution; nil = not provided
@@ -189,7 +190,7 @@ func Doctor(ctx context.Context, root string, runner exec.Runner, opts DoctorOpt
 
 	mode := ws.workspaceMode(ctx)
 	report.Mode = mode
-	refRev, skipped := ws.resolveRefRevs(ctx, mode, opts.Offline)
+	refRev, skipped, skipMsg := ws.resolveRefRevs(ctx, mode, opts.Offline)
 	// best-effort: downstream nil-safe checks handle a bad/nil lock by
 	// producing fewer findings, but that degradation is silent on its own —
 	// effLockErr is surfaced explicitly below (bd tc-b3wxl) so a derivation
@@ -202,6 +203,7 @@ func Doctor(ctx context.Context, root string, runner exec.Runner, opts DoctorOpt
 		offline:  opts.Offline,
 		refRev:   refRev,
 		skipped:  skipped,
+		skipMsg:  skipMsg,
 		lock:     effLock,
 
 		telemetry: opts.Telemetry,

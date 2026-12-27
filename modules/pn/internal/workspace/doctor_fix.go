@@ -65,7 +65,7 @@ func applyFixes(ctx context.Context, env *doctorEnv, report *DoctorReport, opts 
 
 	// Recompute env before the re-run: ff-pull/update may have changed
 	// remote/local state that refRev and lock captured before fixes ran.
-	env.refRev, env.skipped = env.ws.resolveRefRevs(ctx, env.mode, env.offline)
+	env.refRev, env.skipped, env.skipMsg = env.ws.resolveRefRevs(ctx, env.mode, env.offline)
 	if l, _, err := env.ws.effectiveLock(ctx); err == nil {
 		env.lock = l
 	}

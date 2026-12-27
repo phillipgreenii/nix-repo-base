@@ -66,9 +66,13 @@ func (ws *Workspace) checkBranches(ctx context.Context, env *doctorEnv) []Findin
 		// branch-synced (primary only)
 		if env.mode == "primary" {
 			if env.skipped[name] {
+				msg := env.skipMsg[name]
+				if msg == "" {
+					msg = "remote comparison skipped"
+				}
 				fs = append(fs, Finding{
 					CheckID: "branch-synced", Repo: name, Severity: SevError,
-					Skipped: true, Message: "remote comparison skipped",
+					Skipped: true, Message: msg,
 				})
 				continue
 			}

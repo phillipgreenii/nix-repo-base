@@ -612,7 +612,7 @@ workspace doctor — primary checkouts (origin/<branch> is the baseline)
 
 === lib ===
   ERROR flake-lock-fresh      flake.lock input "dep" (→ "dep") pins abc1234 but "dep" is at def5678 [would fix]
-  SKIP  branch-synced         remote comparison skipped [—]
+  SKIP  branch-synced         remote comparison skipped: fatal: Could not read from remote repository. [—]
 
 workspace doctor: 1 errors, 1 warnings.
 ```

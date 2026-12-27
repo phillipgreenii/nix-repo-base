@@ -154,13 +154,18 @@ func declaredRemoteURLs(rc RepoConfig) []string {
 // outside the TOML-declared one(s) -- offering an auto-fix here would imply
 // pn intends to push there, which push.go itself is out of scope to do.
 func (ws *Workspace) extraRemoteSyncedFinding(ctx context.Context, repo, dir, remoteName, url, branch, local string) *Finding {
-	sha := ws.lsRemoteHead(ctx, url, branch)
+	sha, cause := ws.lsRemoteHead(ctx, url, branch)
+	shownURL := redactURLCredentials(url) // never print URL credentials
 	if sha == "" {
+		why := fmt.Sprintf("git ls-remote returned no refs/heads/%s", branch)
+		if cause != "" {
+			why = "git ls-remote failed: " + cause
+		}
 		return &Finding{
 			CheckID: "extra-remotes-synced", Repo: repo, Severity: SevError, Skipped: true,
 			Message: fmt.Sprintf(
-				"repo %q remote %q (%s) could not be resolved (git ls-remote failed or returned no refs/heads/%s) -- its sync state is unknown",
-				repo, remoteName, url, branch,
+				"repo %q remote %q (%s) could not be resolved (%s) -- its sync state is unknown",
+				repo, remoteName, shownURL, why,
 			),
 		}
 	}
@@ -171,7 +176,7 @@ func (ws *Workspace) extraRemoteSyncedFinding(ctx context.Context, repo, dir, re
 		CheckID: "extra-remotes-synced", Repo: repo, Severity: SevError, Skipped: true,
 		Message: fmt.Sprintf(
 			"repo %q remote %q (%s) HEAD %s != local HEAD %s -- this remote is not covered by pn-workspace.toml or `pn workspace push`'s resolved push remote, so it can silently fall behind; sync it by hand if it is meant to track this branch",
-			repo, remoteName, url, short(sha), short(local),
+			repo, remoteName, shownURL, short(sha), short(local),
 		),
 		Manual: fmt.Sprintf("git -C %s push %s %s", dir, remoteName, branch),
 	}
