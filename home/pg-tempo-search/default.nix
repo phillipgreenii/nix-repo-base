@@ -13,10 +13,12 @@ let
     mkPackageOption
     mkIf
     ;
-  cfg = config.phillipgreenii.pg-tempo-search;
+  cfg = config.phillipgreenii.programs.pg-tempo-search;
 in
 {
-  options.phillipgreenii.pg-tempo-search = {
+  imports = (import ../../lib/legacy-alias.nix { inherit lib; }).modulesFor "pg-tempo-search";
+
+  options.phillipgreenii.programs.pg-tempo-search = {
     enable = mkEnableOption "pg-tempo-search, the Tempo search helper that always sets start and end";
     package = mkPackageOption pkgs "pg-tempo-search" { };
   };

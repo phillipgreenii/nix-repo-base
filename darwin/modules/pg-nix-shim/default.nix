@@ -3,7 +3,7 @@
 # and writes the root-owned configuration the shim reads when it runs as root.
 #
 # Off by default. Part of darwinModules.default, so importing the aggregate
-# changes nothing until a machine sets `phillipgreenii.pg-nix-shim.enable`.
+# changes nothing until a machine sets `phillipgreenii.system.programs.pg-nix-shim.enable`.
 #
 # What the module does when enabled:
 #   * prepends `${package}/bin` to `environment.systemPath` with `lib.mkBefore`;
@@ -52,7 +52,8 @@ let
     mkBefore
     types
     ;
-  cfg = config.phillipgreenii.pg-nix-shim;
+  legacyAlias = import ../../../lib/legacy-alias.nix { inherit lib; };
+  cfg = config.phillipgreenii.system.programs.pg-nix-shim;
 
   etcName = "pg-nix-shim.json";
   systemSw = "/run/current-system/sw/bin";
@@ -83,12 +84,20 @@ let
 in
 {
   imports = [
-    (lib.mkRemovedOptionModule [ "phillipgreenii" "pg-nix-shim" "rootEndpoint" ]
-      "phillipgreenii.pg-nix-shim.rootEndpoint was removed: root telemetry no longer uses an endpoint. Set phillipgreenii.pg-nix-shim.rootSpool = true instead."
+    (lib.mkRemovedOptionModule
+      [
+        "phillipgreenii"
+        "system"
+        "programs"
+        "pg-nix-shim"
+        "rootEndpoint"
+      ]
+      "phillipgreenii.system.programs.pg-nix-shim.rootEndpoint was removed: root telemetry no longer uses an endpoint. Set phillipgreenii.system.programs.pg-nix-shim.rootSpool = true instead."
     )
-  ];
+  ]
+  ++ legacyAlias.modulesFor "pg-nix-shim-darwin";
 
-  options.phillipgreenii.pg-nix-shim = {
+  options.phillipgreenii.system.programs.pg-nix-shim = {
     enable = mkEnableOption "the pg-nix-shim `nix` and `darwin-rebuild` wrappers first on the system PATH";
     package = mkPackageOption pkgs "pg-nix-shim" { };
     rootSpool = mkOption {
@@ -123,13 +132,13 @@ in
       {
         assertion = shimIdx != null && (swIdx == null || shimIdx < swIdx);
         message = ''
-          phillipgreenii.pg-nix-shim: the generated environment.systemPath does not list the shim directory (${shimBin}) before ${systemSw}. With that order every `nix` call would exit 127 (the shim would find no real nix). The module adds it with lib.mkBefore and deliberately has no fallback to environment.systemPackages; remove the conflicting environment.systemPath override. Effective PATH: ${toString config.environment.systemPath}
+          phillipgreenii.system.programs.pg-nix-shim: the generated environment.systemPath does not list the shim directory (${shimBin}) before ${systemSw}. With that order every `nix` call would exit 127 (the shim would find no real nix). The module adds it with lib.mkBefore and deliberately has no fallback to environment.systemPackages; remove the conflicting environment.systemPath override. Effective PATH: ${toString config.environment.systemPath}
         '';
       }
       {
         assertion = etcIsStoreSymlink;
         message = ''
-          phillipgreenii.pg-nix-shim: environment.etc."${etcName}" is not a symlink into ${builtins.storeDir} (it is disabled or its source is outside the store). The root shim refuses any config that does not resolve to a regular file under ${builtins.storeDir}/; do not override its source or disable it.
+          phillipgreenii.system.programs.pg-nix-shim: environment.etc."${etcName}" is not a symlink into ${builtins.storeDir} (it is disabled or its source is outside the store). The root shim refuses any config that does not resolve to a regular file under ${builtins.storeDir}/; do not override its source or disable it.
         '';
       }
     ];

@@ -8,10 +8,12 @@
 }:
 let
   inherit (lib) mkEnableOption mkPackageOption mkIf;
-  cfg = config.phillipgreenii.pjira;
+  cfg = config.phillipgreenii.programs.pjira;
 in
 {
-  options.phillipgreenii.pjira = {
+  imports = (import ../../lib/legacy-alias.nix { inherit lib; }).modulesFor "pjira";
+
+  options.phillipgreenii.programs.pjira = {
     enable = mkEnableOption "generic pjira access CLI";
     package = mkPackageOption pkgs "pjira" { };
   };

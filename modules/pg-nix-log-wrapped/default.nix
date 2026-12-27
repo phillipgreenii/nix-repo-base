@@ -1,7 +1,7 @@
 # Build the pg-nix-log-wrapped binary via mkGoBuilders.
 #
 # A sibling Go module (own go.mod / gomod2nix.toml), NOT a second cmd/ inside
-# modules/pn: pn consumes only the binary path (phillipgreenii.pn.telemetry.
+# modules/pn: pn consumes only the binary path (phillipgreenii.programs.pn.telemetry.
 # wrapperPath), never a Go import. See docs/adr/0030-pg-nix-log-wrapped.md.
 {
   pkgs,

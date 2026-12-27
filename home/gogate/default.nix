@@ -14,10 +14,12 @@ let
     mkPackageOption
     mkIf
     ;
-  cfg = config.phillipgreenii.gogate;
+  cfg = config.phillipgreenii.programs.gogate;
 in
 {
-  options.phillipgreenii.gogate = {
+  imports = (import ../../lib/legacy-alias.nix { inherit lib; }).modulesFor "gogate";
+
+  options.phillipgreenii.programs.gogate = {
     enable = mkEnableOption "gogate, the sequential Go validation gate (fmt/build/vet/test)";
     package = mkPackageOption pkgs "gogate" { };
   };

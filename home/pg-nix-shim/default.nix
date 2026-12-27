@@ -36,11 +36,13 @@ let
     mkIf
     types
     ;
-  cfg = config.phillipgreenii.pg-nix-shim;
+  cfg = config.phillipgreenii.programs.pg-nix-shim;
   tomlFormat = pkgs.formats.toml { };
 in
 {
-  options.phillipgreenii.pg-nix-shim = {
+  imports = (import ../../lib/legacy-alias.nix { inherit lib; }).modulesFor "pg-nix-shim";
+
+  options.phillipgreenii.programs.pg-nix-shim = {
     enable = mkEnableOption "the pg-nix-shim `nix` and `darwin-rebuild` wrappers on the user PATH";
     package = mkPackageOption pkgs "pg-nix-shim" { };
     extraVerbs = mkOption {

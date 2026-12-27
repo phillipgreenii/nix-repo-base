@@ -22,11 +22,13 @@ let
     mkOption
     mkIf
     ;
-  cfg = config.phillipgreenii.pg-go-mutate-tui;
+  cfg = config.phillipgreenii.programs.pg-go-mutate-tui;
   jsonFormat = pkgs.formats.json { };
 in
 {
-  options.phillipgreenii.pg-go-mutate-tui = {
+  imports = (import ../../lib/legacy-alias.nix { inherit lib; }).modulesFor "pg-go-mutate-tui";
+
+  options.phillipgreenii.programs.pg-go-mutate-tui = {
     enable = mkEnableOption "pg-go-mutate-tui, the interactive mutation-testing TUI";
     package = mkPackageOption pkgs "pg-go-mutate-tui" { };
 

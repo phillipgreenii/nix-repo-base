@@ -84,7 +84,7 @@ pg-nix-log-wrapped --check [--otel-spool-dir DIR] [--log-dir DIR]
   `~/.local/state/otel-spool`). Telemetry is on when the flag is given or that file says
   `enabled = true`; `OTEL_EXPORTER_OTLP_ENDPOINT` and an `endpoint` key no longer enable anything,
   and the old endpoint flag no longer exists. Agents SHOULD NOT pass
-  `--otel-spool-dir` by hand in the normal case; the home-manager `phillipgreenii.pn.telemetry`
+  `--otel-spool-dir` by hand in the normal case; the home-manager `phillipgreenii.programs.pn.telemetry`
   option renders that file on every system.
 - Joining an existing trace: the wrapper reads `--traceparent`, else `TRACEPARENT`. A malformed
   value starts a fresh root trace.

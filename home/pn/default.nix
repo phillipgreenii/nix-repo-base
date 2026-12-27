@@ -6,7 +6,7 @@
 #
 # The pn package is sourced from pkgs.pn, which consuming flakes make
 # available by adding this flake's overlays.default to nixpkgs.overlays.
-# Override phillipgreenii.pn.package to substitute a different build.
+# Override phillipgreenii.programs.pn.package to substitute a different build.
 #
 # Observability: `pn workspace update` writes a structured JSONL event stream
 # (run_start / project_result / run_end; skipped repos -> warn, a failed relock after update-locks.sh -> warn, failed -> error)
@@ -21,14 +21,14 @@
 # Telemetry (ADR 0028, always built to emit, switched at RUN time): the tool is
 # ALWAYS built and installed so it can emit telemetry; whether it does is a
 # per-system runtime setting in `~/.config/pn/telemetry.toml`, checked on every
-# run, so flipping it needs no rebuild or re-install. `phillipgreenii.pn.telemetry.*`
+# run, so flipping it needs no rebuild or re-install. `phillipgreenii.programs.pn.telemetry.*`
 # renders that file on EVERY system (keys `enabled`, optional `spool_dir`,
 # `wrapper_path`), the same pattern as store.toml above, and ALWAYS adds the `pg-nix-log-wrapped`
 # package to `home.packages`. `telemetry.enable` is the value of the file's
 # `enabled` key (default false), NOT an install gate. The wrapper's default path
 # is `lib.getExe pkgs.pg-nix-log-wrapped`, so the consuming machine repo MUST
 # apply this flake's `overlays.default` (which carries `pkgs.pg-nix-log-wrapped`)
-# on every system that enables `phillipgreenii.pn`, whether or not telemetry is
+# on every system that enables `phillipgreenii.programs.pn`, whether or not telemetry is
 # on. Telemetry is written to a local spool directory that a user-run collector
 # ingests (no endpoint is involved): `telemetry.spool_dir` overrides the default
 # `${XDG_STATE_HOME}/otel-spool`. The old `telemetry.endpoint` option was
@@ -48,7 +48,8 @@ let
     mkIf
     types
     ;
-  cfg = config.phillipgreenii.pn;
+  legacyAlias = import ../../lib/legacy-alias.nix { inherit lib; };
+  cfg = config.phillipgreenii.programs.pn;
 
   # Generate store.toml through pkgs.formats.toml so values are serialized as
   # real TOML: hand-concatenating `"${d}"` broke on a searchDir containing a
@@ -99,7 +100,7 @@ let
   # tests/pn-workspace-toml-warning.nix can run the real script.
   workspaceTomlWarnScript = ''
     if [ -n "''${PN_WORKSPACE_ROOT:-}" ] && [ ! -f "$PN_WORKSPACE_ROOT/pn-workspace.toml" ]; then
-      echo "warning: phillipgreenii.pn.enable is set but pn-workspace.toml was not found (PN_WORKSPACE_ROOT=\"$PN_WORKSPACE_ROOT\"); run 'pn workspace init' to create it" >&2
+      echo "warning: phillipgreenii.programs.pn.enable is set but pn-workspace.toml was not found (PN_WORKSPACE_ROOT=\"$PN_WORKSPACE_ROOT\"); run 'pn workspace init' to create it" >&2
     fi
   '';
 
@@ -115,12 +116,20 @@ let
 in
 {
   imports = [
-    (lib.mkRemovedOptionModule [ "phillipgreenii" "pn" "telemetry" "endpoint" ]
-      "phillipgreenii.pn.telemetry.endpoint was removed: telemetry is written to a local spool directory, not an endpoint. Delete the option; use phillipgreenii.pn.telemetry.spool_dir to relocate the spool."
+    (lib.mkRemovedOptionModule
+      [
+        "phillipgreenii"
+        "programs"
+        "pn"
+        "telemetry"
+        "endpoint"
+      ]
+      "phillipgreenii.programs.pn.telemetry.endpoint was removed: telemetry is written to a local spool directory, not an endpoint. Delete the option; use phillipgreenii.programs.pn.telemetry.spool_dir to relocate the spool."
     )
-  ];
+  ]
+  ++ legacyAlias.modulesFor "pn";
 
-  options.phillipgreenii.pn = {
+  options.phillipgreenii.programs.pn = {
     enable = mkEnableOption "pn personal-nix workspace tool";
 
     package = mkPackageOption pkgs "pn" { };

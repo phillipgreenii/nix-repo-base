@@ -153,7 +153,7 @@ section only states the Go-specific conventions; read the spec for the cross-lan
   filenames) are a DIFFERENT axis from test-kind labels — a platform-gated test carrying no
   non-unit tag is still `unit`. Don't conflate the two.
 - **Config surface**: the registered label set (`nonUnitLabels`) is defined by the nix option
-  `phillipgreenii.pg-test-runner.config` (default registry: `modules/pg-test-runner/config.nix`)
+  `phillipgreenii.programs.pg-test-runner.config` (default registry: `modules/pg-test-runner/config.nix`)
   and rendered to JSON via `pkgs.formats.json`. Registering a new non-unit label — or changing
   either command above — is a **configuration change**, never a `pg-test-runner` code change.
 - **`-trimpath`-safe helpers**: a test helper MUST NOT derive a file path from `runtime.Caller`,
@@ -217,7 +217,7 @@ section only states the Python-specific conventions; read the spec for the cross
   label rather than passing a single combined path, since there is no Go-style superset flag for
   Python.
 - **Config surface**: the registered label set (`nonUnitLabels`) and `labelAliases` live under the
-  nix option `phillipgreenii.pg-test-runner.config` (default registry:
+  nix option `phillipgreenii.programs.pg-test-runner.config` (default registry:
   `modules/pg-test-runner/config.nix`), rendered to JSON via `pkgs.formats.json`. Registering a new
   non-unit label, adding an alias, or changing either command above is a **configuration change**,
   never a `pg-test-runner` code change.

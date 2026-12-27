@@ -7,7 +7,7 @@
 # a fully usable baked-in default (the same nix value as this module's
 # `config` option default), so this module's ONLY job when a machine wants
 # the STOCK registry is to put the package on PATH; the wrap-and-rebake below
-# only matters once a machine actually customizes `phillipgreenii.pg-test-runner.config`.
+# only matters once a machine actually customizes `phillipgreenii.programs.pg-test-runner.config`.
 {
   config,
   lib,
@@ -21,7 +21,7 @@ let
     mkOption
     mkIf
     ;
-  cfg = config.phillipgreenii.pg-test-runner;
+  cfg = config.phillipgreenii.programs.pg-test-runner;
 
   # pkgs.formats.json (spec section 2.1: "rendered via pkgs.formats.json").
   jsonFormat = pkgs.formats.json { };
@@ -49,7 +49,9 @@ let
   };
 in
 {
-  options.phillipgreenii.pg-test-runner = {
+  imports = (import ../../lib/legacy-alias.nix { inherit lib; }).modulesFor "pg-test-runner";
+
+  options.phillipgreenii.programs.pg-test-runner = {
     enable = mkEnableOption "pg-test-runner, the label-driven direct test runner";
     package = mkPackageOption pkgs "pg-test-runner" { };
 

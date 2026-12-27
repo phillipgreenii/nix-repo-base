@@ -19,7 +19,7 @@ let
     mkIf
     getExe
     ;
-  cfg = config.phillipgreenii.pg-go-mutate;
+  cfg = config.phillipgreenii.programs.pg-go-mutate;
   # The SAME string the script derivation bakes in as PGM_PINNED_GOMU_VERSION.
   # Imported rather than restated: two hand-maintained copies of a pinned version
   # is a second source of truth, and the copy nobody exercises is the one that
@@ -49,7 +49,9 @@ let
   };
 in
 {
-  options.phillipgreenii.pg-go-mutate = {
+  imports = (import ../../lib/legacy-alias.nix { inherit lib; }).modulesFor "pg-go-mutate";
+
+  options.phillipgreenii.programs.pg-go-mutate = {
     enable = mkEnableOption "pg-go-mutate, the Go mutation-testing diagnostic";
     package = mkPackageOption pkgs "pg-go-mutate" { };
     # Forced only under mkIf cfg.enable, so a consumer that never enables the
@@ -90,7 +92,7 @@ in
       {
         assertion = lib.removePrefix "v" cfg.gomuPackage.version == lib.removePrefix "v" pinnedGomuVersion;
         message =
-          "phillipgreenii.pg-go-mutate: the pinned engine version disagrees with the one pg-go-mutate was built against. "
+          "phillipgreenii.programs.pg-go-mutate: the pinned engine version disagrees with the one pg-go-mutate was built against. "
           + "gomuPackage (${cfg.gomuPackage.name}) reports version '${cfg.gomuPackage.version}', but the script bakes in '${pinnedGomuVersion}' "
           + "(modules/pg-go-mutate/pg-go-mutate/gomu-pin.nix in phillipg-nix-repo-base). "
           + "Bump that file to match the engine and relock, or point gomuPackage at the engine the tool is pinned to; "

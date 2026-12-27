@@ -52,7 +52,7 @@ The categories `devbox-global`, `devbox-util`, `devbox-projects` (devbox off) an
 
 Some caches hold executables that link to `/nix/store` paths; `nix-store --gc` can delete those
 paths and leave the cached binaries dangling. `pn` stays generic: the repo that owns such a cache
-lists it in its home config (`phillipgreenii.pn.store.postGcClearDirs` / `postGcCommands` in the
+lists it in its home config (`phillipgreenii.programs.pn.store.postGcClearDirs` / `postGcCommands` in the
 home-manager module, rendered into `store.toml`), and `pn` knows no tool-specific paths.
 
 ```toml

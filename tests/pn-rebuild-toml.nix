@@ -47,7 +47,7 @@ let
                 pg-nix-log-wrapped = pkgs.hello;
                 pn = pkgs.hello;
               };
-              phillipgreenii.pn = {
+              phillipgreenii.programs.pn = {
                 enable = true;
                 rebuild.diskGuard = diskGuard;
               };
@@ -62,5 +62,6 @@ in
   defaultSource = (mk { }).home.file.${key}.source;
   offSource = (mk { mode = "off"; }).home.file.${key}.source;
   bogusFails =
-    !(builtins.tryEval (mk { mode = "bogus"; }).phillipgreenii.pn.rebuild.diskGuard.mode).success;
+    !(builtins.tryEval (mk { mode = "bogus"; }).phillipgreenii.programs.pn.rebuild.diskGuard.mode)
+    .success;
 }

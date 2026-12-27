@@ -2753,14 +2753,14 @@
                 throws = e: !(builtins.tryEval (builtins.deepSeq (forced e) true)).success;
                 hasMsg = sub: e: lib.any (m: lib.hasInfix sub m) (failed e);
                 enableOn = {
-                  phillipgreenii.pg-nix-shim = {
+                  phillipgreenii.system.programs.pg-nix-shim = {
                     enable = true;
                     rootSpool = true;
                   };
                 };
                 removedEndpoint = darwinEval [
                   {
-                    phillipgreenii.pg-nix-shim = {
+                    phillipgreenii.system.programs.pg-nix-shim = {
                       enable = true;
                       rootSpool = true;
                       rootEndpoint = "http://127.0.0.1:4318";
@@ -2772,9 +2772,9 @@
                 on = darwinEval [ enableOn ];
                 onVerbs = darwinEval [
                   enableOn
-                  { phillipgreenii.pg-nix-shim.extraVerbs = [ "eval" ]; }
+                  { phillipgreenii.system.programs.pg-nix-shim.extraVerbs = [ "eval" ]; }
                 ];
-                onNoEndpoint = darwinEval [ { phillipgreenii.pg-nix-shim.enable = true; } ];
+                onNoEndpoint = darwinEval [ { phillipgreenii.system.programs.pg-nix-shim.enable = true; } ];
                 badOrder = darwinEval [
                   enableOn
                   {
@@ -2821,6 +2821,10 @@
                             default = [ ];
                           };
                         };
+                        options.warnings = lib.mkOption {
+                          type = lib.types.listOf lib.types.str;
+                          default = [ ];
+                        };
                       }
                       # Two consumers pulling the same module in by path: must dedupe.
                       { imports = [ ./home/pg-nix-shim/default.nix ]; }
@@ -2829,10 +2833,10 @@
                     ++ extra;
                   };
                 hOff = homeEval [ ];
-                hOn = homeEval [ { phillipgreenii.pg-nix-shim.enable = true; } ];
+                hOn = homeEval [ { phillipgreenii.programs.pg-nix-shim.enable = true; } ];
                 hVerbs = homeEval [
                   {
-                    phillipgreenii.pg-nix-shim = {
+                    phillipgreenii.programs.pg-nix-shim = {
                       enable = true;
                       extraVerbs = [
                         "eval"
@@ -2843,9 +2847,9 @@
                 ];
                 tomlOf = e: e.config.home.file.".config/pn/shim.toml".source;
               in
-              if hOff.config.phillipgreenii.pg-nix-shim.package != shim then
+              if hOff.config.phillipgreenii.programs.pg-nix-shim.package != shim then
                 throw "home package default does not resolve through overlays.default"
-              else if off.config.phillipgreenii.pg-nix-shim.package != shim then
+              else if off.config.phillipgreenii.system.programs.pg-nix-shim.package != shim then
                 throw "darwin package default does not resolve through overlays.default"
               else if hOff.config.home.packages != [ ] || hOff.config.home.file != { } then
                 throw "home module with enable off must add nothing"
@@ -3048,10 +3052,14 @@
                           default = [ ];
                         };
                       };
+                      options.warnings = pkgs.lib.mkOption {
+                        type = pkgs.lib.types.listOf pkgs.lib.types.str;
+                        default = [ ];
+                      };
                     }
                     ./home/pg-go-mutate-tui/default.nix
                     {
-                      config.phillipgreenii.pg-go-mutate-tui = {
+                      config.phillipgreenii.programs.pg-go-mutate-tui = {
                         enable = true;
                         settings.concurrency = 3;
                       };
@@ -3141,7 +3149,7 @@
                       }
                       ./home/pn/default.nix
                       {
-                        config.phillipgreenii.pn = {
+                        config.phillipgreenii.programs.pn = {
                           enable = true;
                           package = pnStub;
                           telemetry = tcfg;
@@ -3173,7 +3181,7 @@
                 offToml = tomlOf off;
                 defaultsToml = tomlOf defaults;
               in
-              if on.config.phillipgreenii.pn.telemetry.wrapperPath != wrapperExe then
+              if on.config.phillipgreenii.programs.pn.telemetry.wrapperPath != wrapperExe then
                 throw "pn telemetry wrapperPath default is not lib.getExe pkgs.pg-nix-log-wrapped"
               else if !(pkgs.lib.elem "pg-nix-log-wrapped" (pkgNames on)) then
                 throw "telemetry.enable = true did not add pg-nix-log-wrapped to home.packages"
@@ -3182,9 +3190,9 @@
               else if !(pkgs.lib.elem "pg-nix-log-wrapped" (pkgNames defaults)) then
                 throw "default telemetry options must still install pg-nix-log-wrapped"
               else if pkgs.lib.elem "pg-nix-shim" (pkgNames defaults) then
-                throw "phillipgreenii.pn must NOT install pg-nix-shim unconditionally"
+                throw "phillipgreenii.programs.pn must NOT install pg-nix-shim unconditionally"
               else if !(pkgs.lib.elem "pg-reconcile-repo" (pkgNames defaults)) then
-                throw "phillipgreenii.pn must install pg-reconcile-repo (reconcile-repo skill step 4)"
+                throw "phillipgreenii.programs.pn must install pg-reconcile-repo (reconcile-repo skill step 4)"
               else if
                 on.config.warnings != [ ]
                 || noSpoolDir.config.warnings != [ ]
@@ -3251,7 +3259,7 @@
                   throw "capability-framework assertions failed: ${toString failures}"
               );
 
-            # Eval + run check: phillipgreenii.pn.enable emits an activation WARNING
+            # Eval + run check: phillipgreenii.programs.pn.enable emits an activation WARNING
             # (stderr, exit 0) when PN_WORKSPACE_ROOT lacks pn-workspace.toml, stays
             # silent when the file is there or the variable is unset (activation cannot
             # tell where the workspace is), is absent entirely when pn is disabled, and
@@ -3338,6 +3346,44 @@
                     touch $out
                   ''
               );
+
+            # Evaluates every moved tool module alone and checks its per-leaf legacy
+            # option aliases (see tests/legacy-option-aliases.nix for the cases).
+            legacy-option-aliases =
+              let
+                pkgsO = pkgs.extend self.overlays.default;
+                r = import ./tests/legacy-option-aliases.nix {
+                  inherit (pkgs) lib;
+                  pkgs = pkgsO;
+                };
+              in
+              if r.failures != [ ] then
+                throw "legacy-option-aliases failed:\n${pkgs.lib.concatMapStringsSep "\n" (m: "- ${m}") r.failures}"
+              else
+                pkgs.runCommand "legacy-option-aliases" { } "touch $out";
+
+            # The old option paths of the moved tool modules may appear only in the
+            # alias helper, its tests and the historical docs (ADRs, superpowers
+            # specs and plans). Anything else would be a stale reference.
+            legacy-option-paths-confined =
+              pkgs.runCommand "legacy-option-paths-confined" { nativeBuildInputs = [ pkgs.ripgrep ]; }
+                ''
+                  cd ${self}
+                  tools='pn|pg-hooks|pg-go-mutate-tui|pg-go-mutate|pg-test-runner|gogate|pjira|pg-tempo-search|pg-nix-shim'
+                  hits=$(rg -n --hidden -g '!.git' \
+                    -g '!lib/legacy-alias.nix' \
+                    -g '!tests/legacy-option-aliases.nix' \
+                    -g '!docs/adr/**' \
+                    -g '!docs/superpowers/**' \
+                    -e "phillipgreenii\\.($tools)\\b" \
+                    -e "\"phillipgreenii\" +\"($tools)\"" . || true)
+                  if [ -n "$hits" ]; then
+                    echo "old option paths outside the allowlist:" >&2
+                    echo "$hits" >&2
+                    exit 1
+                  fi
+                  touch $out
+                '';
 
             # Eval-level check (bead pg2-y1z3fk): the flox overlay's default
             # (floxPkgs = flox's own cacheable packages output) and its opt-in

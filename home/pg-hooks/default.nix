@@ -17,10 +17,12 @@ let
     mkPackageOption
     mkIf
     ;
-  cfg = config.phillipgreenii.pg-hooks;
+  cfg = config.phillipgreenii.programs.pg-hooks;
 in
 {
-  options.phillipgreenii.pg-hooks = {
+  imports = (import ../../lib/legacy-alias.nix { inherit lib; }).modulesFor "pg-hooks";
+
+  options.phillipgreenii.programs.pg-hooks = {
     enable = mkEnableOption "pg-hooks, the per-clone hook bundle CLI (status/list/explain/run/fix), plus pre-commit-fix and pre-land-eval";
     package = mkPackageOption pkgs "pg-hooks" { };
     fixPackage = mkPackageOption pkgs "pre-commit-fix" { };

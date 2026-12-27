@@ -48,7 +48,7 @@ let
                 pg-nix-log-wrapped = pkgs.hello;
                 pn = pkgs.hello;
               };
-              phillipgreenii.pn.enable = enable;
+              phillipgreenii.programs.pn.enable = enable;
             };
           }
         )
