@@ -7,7 +7,7 @@ let
   # pkgs.formats.json so the base package is immediately usable on its own
   # (`nix run .#pg-test-runner`) without any home-manager wrapping; the
   # home-manager module (home/pg-test-runner) exposes the SAME nix value as
-  # its `phillipgreenii.pg-test-runner.config` option default, so a machine
+  # its `phillipgreenii.programs.pg-test-runner.config` option default, so a machine
   # customizing the option re-renders through the identical mechanism rather
   # than a second hand-maintained copy.
   defaultConfig = import ../config.nix;

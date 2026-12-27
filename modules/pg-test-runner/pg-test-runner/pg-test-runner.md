@@ -205,7 +205,7 @@ shipped registry's `projectInputs` is empty.
 
 A malformed `projectInputs`, `projectExtraPaths` or `languages[].inputs` is exit `13`. The shipped default registry
 is `modules/pg-test-runner/config.nix` (its `projectExtraPaths` is empty; add entries there or in a
-machine-customised `phillipgreenii.pg-test-runner.config`).
+machine-customised `phillipgreenii.programs.pg-test-runner.config`).
 
 ## Exit codes
 

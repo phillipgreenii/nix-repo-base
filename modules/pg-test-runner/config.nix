@@ -6,7 +6,7 @@
 #     default (via mkBashScript's `config` injection), so the raw package is
 #     immediately usable without any home-manager wrapping;
 #   - the home-manager module (home/pg-test-runner) exposes it as the default
-#     value of `phillipgreenii.pg-test-runner.config`, so a machine can extend
+#     value of `phillipgreenii.programs.pg-test-runner.config`, so a machine can extend
 #     it (e.g. add repo-specific `ignore` entries) without forking the schema.
 #
 # Design doc: docs/superpowers/specs/2026-08-24-pg-test-runner-design.md
