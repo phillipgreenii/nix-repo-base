@@ -43,7 +43,7 @@ const (
 )
 
 // FileConfig is the parsed ~/.config/pn/telemetry.toml. The file is generated
-// by the home-manager module (phillipgreenii.pn.telemetry.*); every key is
+// by the home-manager module (phillipgreenii.programs.pn.telemetry.*); every key is
 // optional. Enabled is a pointer so "absent" (off) is
 // distinguishable from an explicit false.
 type FileConfig struct {

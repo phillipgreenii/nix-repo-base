@@ -74,6 +74,11 @@ func TestCheckShim_OneNotAShimWarns(t *testing.T) {
 		!strings.Contains(shim[0].Message, "darwin-rebuild: NOT a shim") {
 		t.Fatalf("shim = %+v", shim)
 	}
+	for _, path := range []string{"phillipgreenii.programs.pg-nix-shim", "phillipgreenii.system.programs.pg-nix-shim"} {
+		if !strings.Contains(shim[0].Manual, path) {
+			t.Errorf("manual must name %s: %q", path, shim[0].Manual)
+		}
+	}
 	if (&DoctorReport{Findings: shim}).ExitCode(false) != 0 {
 		t.Error("a shim warning must not fail doctor without --strict")
 	}

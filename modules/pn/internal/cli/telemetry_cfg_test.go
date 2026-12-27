@@ -162,7 +162,7 @@ func TestRootHelp_HasEscapeHatchTable(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"phillipgreenii.pn.telemetry.enable = false",
+		"phillipgreenii.programs.pn.telemetry.enable = false",
 		"pn --no-telemetry",
 		"PG_NIX_LOG_DISABLE=1",
 		"pg-nix-log-wrapped --check",

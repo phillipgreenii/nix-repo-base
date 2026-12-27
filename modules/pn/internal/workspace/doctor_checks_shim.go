@@ -75,7 +75,7 @@ func (ws *Workspace) checkShim(ctx context.Context, env *doctorEnv) []Finding {
 	for _, ln := range notShim {
 		out = append(out, warn(
 			"pg-nix-shim: "+ln+"; calls to it are not wrapped",
-			res.WrapperPath+" --check  # check PATH order; enable phillipgreenii.pg-nix-shim and apply",
+			res.WrapperPath+" --check  # check PATH order; enable phillipgreenii.programs.pg-nix-shim (home-manager) or phillipgreenii.system.programs.pg-nix-shim (nix-darwin) and apply",
 		))
 	}
 	if strings.Contains(rootState, "(not a store symlink)") {

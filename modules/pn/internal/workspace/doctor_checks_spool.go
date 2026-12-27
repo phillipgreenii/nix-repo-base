@@ -89,7 +89,7 @@ func (ws *Workspace) spoolHealthFindings(ctx context.Context, env *doctorEnv) []
 	if want := env.collectorSpoolDir(); want != "" && filepath.Clean(sp.Dir) != want {
 		out = append(out, warn(
 			fmt.Sprintf("the resolved user spool directory %s differs from %s, the only directory the collector watches (a --otel-spool-dir or spool_dir override is never read), so telemetry piles up unread", sp.Dir, want),
-			"remove spool_dir from telemetry.toml (phillipgreenii.pn.telemetry.spool_dir) and any --otel-spool-dir, then apply",
+			"remove spool_dir from telemetry.toml (phillipgreenii.programs.pn.telemetry.spool_dir) and any --otel-spool-dir, then apply",
 		))
 	}
 	return out

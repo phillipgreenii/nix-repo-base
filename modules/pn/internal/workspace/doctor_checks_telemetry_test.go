@@ -117,6 +117,12 @@ func TestCheckTelemetry_MissingWrapper(t *testing.T) {
 		if len(got) != 1 || got[0].Severity != SevWarning || got[0].CheckID != "telemetry" {
 			t.Errorf("%s: expected one telemetry warning, got %+v", name, got)
 		}
+		if name == "does not exist" && len(got) == 1 && !strings.Contains(got[0].Manual, "phillipgreenii.programs.pn.telemetry.enable = false") {
+			t.Errorf("%s: manual must name the programs-namespace enable option: %q", name, got[0].Manual)
+		}
+		if name == "not configured" && len(got) == 1 && !strings.Contains(got[0].Manual, "phillipgreenii.programs.pn.telemetry.wrapperPath") {
+			t.Errorf("%s: manual must name the programs-namespace wrapperPath option: %q", name, got[0].Manual)
+		}
 	}
 	if len(f.Calls()) != 0 {
 		t.Fatalf("must not exec a missing wrapper: %+v", f.Calls())
@@ -178,6 +184,9 @@ func TestCheckTelemetry_SpoolModeUnusableSpoolWarns(t *testing.T) {
 		text := got[0].Message + " " + got[0].Manual
 		if !strings.Contains(text, "spool_dir") {
 			t.Errorf("%s: should name spool_dir: %q", name, text)
+		}
+		if name == "relative" && !strings.Contains(text, "phillipgreenii.programs.pn.telemetry.spool_dir") {
+			t.Errorf("%s: should name the programs-namespace option path: %q", name, text)
 		}
 		if strings.Contains(text, "endpoint") || strings.Contains(text, "OTEL_EXPORTER_OTLP_ENDPOINT") {
 			t.Errorf("%s: must not mention the endpoint option: %q", name, text)

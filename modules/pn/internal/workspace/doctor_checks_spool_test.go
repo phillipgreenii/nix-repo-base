@@ -186,6 +186,9 @@ func TestSpool_OverrideDifferingFromCollectorPathWarnsNamingBoth(t *testing.T) {
 	if len(got) != 1 || !strings.Contains(got[0].Message, other) || !strings.Contains(got[0].Message, fx.dir) || !strings.Contains(got[0].Message, "unread") {
 		t.Fatalf("%+v", got)
 	}
+	if !strings.Contains(got[0].Manual, "phillipgreenii.programs.pn.telemetry.spool_dir") {
+		t.Errorf("manual must name the programs-namespace spool_dir option: %q", got[0].Manual)
+	}
 	// HOME fallback when XDG_STATE_HOME is unset.
 	home := t.TempDir()
 	hd := filepath.Join(home, ".local", "state", "otel-spool")

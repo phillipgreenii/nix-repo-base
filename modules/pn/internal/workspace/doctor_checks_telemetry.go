@@ -69,13 +69,13 @@ func (ws *Workspace) wrapperFindings(ctx context.Context, env *doctorEnv, res *t
 	if wrapper == "" {
 		return warn(
 			fmt.Sprintf("telemetry is enabled (spool %s from %s) but no wrapper_path is configured; pn will not wrap nix runs", res.SpoolDir, res.Source),
-			"set phillipgreenii.pn.telemetry.wrapperPath (default: the pg-nix-log-wrapped package) and apply",
+			"set phillipgreenii.programs.pn.telemetry.wrapperPath (default: the pg-nix-log-wrapped package) and apply",
 		)
 	}
 	if _, err := os.Stat(wrapper); err != nil {
 		return warn(
 			fmt.Sprintf("telemetry is enabled but the wrapper %s is not usable: %v", wrapper, err),
-			"pn workspace apply  # reinstalls the pg-nix-log-wrapped package; or set phillipgreenii.pn.telemetry.enable = false",
+			"pn workspace apply  # reinstalls the pg-nix-log-wrapped package; or set phillipgreenii.programs.pn.telemetry.enable = false",
 		)
 	}
 
@@ -118,7 +118,7 @@ func (env *doctorEnv) spoolFinding() *Finding {
 	return &Finding{
 		CheckID: telemetryCheckID, Severity: SevWarning,
 		Message: msg,
-		Manual:  "set phillipgreenii.pn.telemetry.spool_dir (telemetry.toml spool_dir) to an absolute, writable directory and apply, or set enable = false",
+		Manual:  "set phillipgreenii.programs.pn.telemetry.spool_dir (telemetry.toml spool_dir) to an absolute, writable directory and apply, or set enable = false",
 	}
 }
 
