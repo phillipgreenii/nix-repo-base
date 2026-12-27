@@ -1252,7 +1252,7 @@ _scope_run() {
   real_go="$(command -v go)"
   mkdir -p "$TEST_DIR/fakebin"
   cat >"$TEST_DIR/fakebin/go" <<EOF
-#!/bin/bash
+#!/usr/bin/env bash
 if [[ \${1:-} == list && ! -e "$TEST_DIR/list-failed" ]]; then
   : >"$TEST_DIR/list-failed"
   exit 1
