@@ -1,0 +1,1 @@
+pinned.nix : on-device interpreter version fixed by the vendor

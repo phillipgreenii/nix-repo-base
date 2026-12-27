@@ -2180,6 +2180,10 @@
               inherit (inputs) uv2nix pyproject-nix pyproject-build-systems;
             };
 
+            # Pinned-Python drift guard fixture tests (real ripgrep): the clean
+            # fixture passes and each pin shape / allowlist defect fails.
+            no-pinned-python-tests = import ./lib/no-pinned-python-tests.nix { inherit pkgs; };
+
             # Full Go test gate for pn: runs `go test ./...` UNSCOPED over the whole
             # module (cmd/* + internal/*). The pn *package* build pins
             # subPackages=[cmd/pn], which scopes gomod2nix's check hook and would
@@ -3685,6 +3689,10 @@
           # Opt-in golangci-lint pre-commit hook for extraHooks (docs/hooks.md,
           # "Linters run at pre-commit"): new findings only, touched Go modules
           # only, no nix at hook time (HK-2), skips inside the nix sandbox.
+          // {
+            # Pinned-Python drift guard: mkNoPinnedPythonCheck pkgs { src; allowlist?; name? } -> checks attribute.
+            mkNoPinnedPythonCheck = pkgs: (import ./lib/no-pinned-python.nix { inherit pkgs; }).mkCheck;
+          }
           // {
             mkGolangciHook = args: import ./nix/golangci-hook.nix args;
           }
