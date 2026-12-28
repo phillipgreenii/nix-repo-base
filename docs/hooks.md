@@ -25,7 +25,7 @@ Policies that hold everywhere on this page:
 
 - A git hook MUST NOT invoke nix (HK-2). Stubs and the runner need only `sh`, `git` and the bundle.
 - Nothing MUST be written into a working tree to make hooks run.
-- Agents MUST NOT write `core.hooksPath`, and MUST NOT push.
+- Agents MUST NOT write `core.hooksPath`. Agents MAY push by default (operator ruling, Phillip, 2026-12-27), but a push a hook rejects is reported, never bypassed with `--no-verify`.
 - A missing bundle at hook time is a notice and exit 0; it never blocks a commit.
 - Every `pg-hooks:` message goes to stderr. stdout carries only the requested output of `status`,
   `list` and `explain`.

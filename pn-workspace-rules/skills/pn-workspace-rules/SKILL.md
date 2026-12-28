@@ -58,7 +58,7 @@ In this multi-agent workspace an **unqualified "main" — and any bare "merge", 
 **Pushing local `main` → `origin/main` is a WHOLLY SEPARATE, deliberate step.** Nothing reaches `origin/main` without first flowing through local `main`. In particular:
 
 - Do NOT rebase local `main` onto `origin/main` as part of landing work — that couples the integration point to the remote sync. Syncing local `main` with the remote (both directions) is its own process, done only when explicitly asked.
-- Do NOT push as part of "the merge". Push only per [When to Push](#when-to-push) below, and treat "land the work" and "push to the remote" as two separate requests unless the user fuses them explicitly.
+- Landing and pushing stay two separate STEPS: do not fold the push into the merge itself. The push needs no separate request, though: pushing is allowed by default per [When to Push](#when-to-push) below.
 
 ## Expected (Acceptable) Warnings
 
@@ -196,19 +196,16 @@ Commands that need a topological order (rebase, push, status, flake-check, pre-c
 
 ## When to Push
 
-You don't need to push branches for builds to work. `pn workspace build/flake-check` operate on the local working tree. Push only when:
+**Pushing is allowed by default** (operator ruling, Phillip, 2026-12-27, verbatim: "I want to update docs so that the default is that agents can push. if there is a reason a push isn't to be allowed, then it will be explicitly noted then or it will be configured on the repo itself as a hook." and "just as git push is approved, similar commands, like pn workspace push should also be enabled by default. also push --force-with-lease is allowed without approval. local only land can push."). An agent MAY run `git push`, `git push --force-with-lease` on a feature branch it owns, and `pn workspace push` without asking. A primary branch takes plain push only (never `--force-with-lease`, `--force` or a `+refspec`). A push is withheld only where the repo's `CLAUDE.md`/`AGENTS.md`, a bead or a brief says so, or the repo enforces it with a hook; an agent that meets one MUST stop and report, and MUST NOT bypass it (never `--no-verify`, including `pn workspace push --no-verify`).
 
-- The user explicitly asks.
-- The work is ready for review/merge.
+You don't need to push branches for builds to work: `pn workspace build/flake-check` operate on the local working tree. A failing remote build is **not** a reason to push agent-only branches.
 
-A failing remote build is **not** a reason to push agent-only branches.
-
-**Working in the workspace with its overrides is SUFFICIENT; nothing blocks on a push or a relock** (operator ruling, Phillip, 2026-10-09). `pn workspace build/apply/flake-check` inject `--override-input <alias> git+file://<local-clone>` for every workspace sibling, so a change that is landed locally but unpushed, or a consumer's `flake.lock` that still pins an older sibling rev, is already built from the local clones. The operator owns publishing and relocking and does them later, on their own schedule.
+**Working in the workspace with its overrides is SUFFICIENT; nothing blocks on a push or a relock** (operator ruling, Phillip, 2026-10-09). `pn workspace build/apply/flake-check` inject `--override-input <alias> git+file://<local-clone>` for every workspace sibling, so a change that is landed locally but unpushed, or a consumer's `flake.lock` that still pins an older sibling rev, is already built from the local clones. Publishing and relocking are therefore never prerequisites: an agent MAY push (above), and the operator relocks on their own schedule.
 
 - A green `pn workspace build` (or `flake-check`) is the completion bar for workspace work. An agent MUST NOT treat "not yet pushed" or "not yet relocked" as unfinished work, MUST NOT report it as a blocker, and MUST NOT park, defer, `human`-label, or add a blocking edge to a bead because of it.
 - An agent MUST NOT file a bead whose job is only to push or relock, and MUST NOT make another bead depend on one. A bead that exists today solely to await a push or relock is moot for dependents: its dependents are unblocked by the overrides.
 - A verification MUST run with the overrides (`pn workspace build`, `pn workspace flake-check`, or a hand-built `--override-input` command per the worktree workaround in the repo's `CLAUDE.md`). A plain locked eval (`nix eval --no-write-lock-file`, a bare `nix build` against the committed `flake.lock`) answers a different question — how the published lock resolves — and its failure is NOT a reason to block work, only a note that a relock will be needed when the operator publishes.
-- This restates, and does not relax, the restraint above: an agent still MUST NOT run `pn workspace push`, `update` or `apply` on its own initiative.
+- This does not relax the other restraint: an agent still MUST NOT run `pn workspace update` or `apply` on its own initiative. `pn workspace push` is allowed (above).
 
 **`pn workspace push` is the ONLY thing in this workspace that pushes.** `pn workspace update`
 (any `--scope`, and the `--siblings-only` alias) is local-only — it fetches and relocks, and never writes to a remote
@@ -252,7 +249,7 @@ pn workspace upgrade --in-place          Update phase runs directly on primary m
 pn workspace rebase                      Rebase each repo onto its remote tracking branch
 pn workspace rebase <branch>             Rebase each repo onto a local ref (no fetch)
 pn workspace format                      Run `nix fmt` in each workspace repo
-pn workspace push                        Publish each repo: relock its sibling inputs, then push, in topo order (USER-INITIATED ONLY)
+pn workspace push                        Publish each repo: relock its sibling inputs, then push, in topo order (agents MAY run it; see "When to Push")
 pn workspace push --no-siblings          Same, but skip the sibling relock — plain publish, no lock propagation
 pn workspace push --set-upstream         Push and set upstream for repos with no remote branch yet; remote resolved via convention chain
 pn workspace push -u                     Same as --set-upstream (short flag)
