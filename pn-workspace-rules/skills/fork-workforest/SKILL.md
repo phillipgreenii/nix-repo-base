@@ -32,7 +32,7 @@ single-repo change, use a plain `git worktree` — not this skill.
 ```mermaid
 flowchart LR
     P["pnwf fork-preflight &lt;branch&gt;"] -->|stop| H["HALT + report (R-3/R-8)"]
-    P -->|resume| D["decide WITH user: resume or discard+re-fork"]
+    P -->|resume| D["decide yourself: resume by default, discard+re-fork only for a concrete reason"]
     P -->|proceed| A["pn workspace workforest add &lt;branch&gt;"]
     A --> C["cd into set + export explicit PN_WORKSPACE_ROOT"]
 ```
@@ -40,7 +40,8 @@ flowchart LR
 ## Deterministic logic lives in `pnwf`; this skill owns only judgment
 
 All fixed checks are in `pnwf fork-preflight`. This skill carries only the
-runtime judgment: the resume-vs-discard decision, and relaying halts.
+runtime judgment: the resume-vs-discard decision (made by the session, resume
+by default), and relaying halts.
 
 ## Steps
 
@@ -65,11 +66,13 @@ runtime judgment: the resume-vs-discard decision, and relaying halts.
 
 3. **On `resume`** — a set directory and/or the `<branch>` already exist
    (`pn workspace workforest add` errors on an existing set dir and would reuse an
-   existing branch's stale tip). This is a judgment call: present the situation
-   and **decide WITH the user** whether to (a) resume the existing set (just
-   `cd` into it and continue the WORK) or (b) discard it
-   (`pn workspace workforest remove <branch>` and, if the branch should be reset,
-   delete it) and re-fork. Do not silently pick one.
+   existing branch's stale tip). This is a judgment call, and you make it
+   yourself rather than asking: **default to RESUME** (just `cd` into the
+   existing set and continue the WORK), because resuming is non-destructive and
+   keeps whatever the set holds. **Discard** (`pn workspace workforest remove
+<branch>` and, if the branch should be reset, delete it) and re-fork only when
+   inspecting the set (status, residue, unlanded commits) shows a concrete reason
+   to. Say in your report which you chose and why.
 4. **On `proceed`** — from the canonical root run:
 
    ```bash
